@@ -1,0 +1,1184 @@
+"""
+╔══════════════════════════════════════════════════╗
+║         TERMINAL CORRUPTA  v3.0                  ║
+║         by chkdsk                                ║
+╚══════════════════════════════════════════════════╝
+"""
+import curses, time, os, random, math
+from musica_midi import MusicaFondo
+
+# ─────────────────────────────────────────────────
+#  CONSTANTES GLOBALES
+# ─────────────────────────────────────────────────
+ANCHO        = 68
+ALTO         = 22
+GRAVEDAD     = 0.28
+FUERZA_SALTO = -2.5
+TECHO        = 2
+RECARGA_MAX  = 120
+FPS          = 0.045          # ~22 fps
+
+CAM_VEL_N1  = 0.35            # scroll speed level 1
+CAM_VEL_N2  = 0.55            # scroll speed level 2 (faster)
+WORLD_W     = 300             # world width in chars
+BALA_VEL    = 4.0             # bullet speed
+BALA_TICKS  = 20              # bullet lifetime ticks
+
+NUBE_FORMA  = ['  .--. ', ' (    )', "  '--' "]
+NUBE_W, NUBE_H = 7, 3
+
+WALK_CHARS  = ['/', '|', '\\', '|']
+EXPLODE_SEQ = ['*', '\xb0', 'o', '*', '\xb0', '.', ' ']
+
+PARTICULAS_SALTO = ['.', '`', "'"]
+PARTICULAS_ATER  = ['_', '.', '`']
+
+# ─────────────────────────────────────────────────
+#  HELPERS
+# ─────────────────────────────────────────────────
+def char_salto(vy, vx):
+    if vy < -1.8: return '\u2197' if vx > 0 else ('\u2196' if vx < 0 else '\u2191')
+    if vy < -0.5: return '~'
+    if abs(vy) < 0.5: return '\xaf'
+    if vy < 1.5: return '~'
+    return '\u2198' if vx > 0 else ('\u2199' if vx < 0 else '\u2193')
+
+def gen_nubes(n, vel):
+    return [{'wx': float(random.randint(0, WORLD_W - 1)),
+             'y': random.randint(TECHO, 6), 'vel': vel} for _ in range(n)]
+
+def en_nube(wx, y, nubes):
+    ix, iy = int(round(wx)), int(round(y))
+    for n in nubes:
+        nx = int(n['wx'])
+        for dy in range(NUBE_H):
+            if iy == n['y'] + dy and nx <= ix < nx + NUBE_W:
+                return True
+    return False
+
+def plat_col(py_prev, py_cur, px, plats):
+    for x1, x2, py in plats:
+        if x1 <= int(px) < x2 and round(py_prev) <= py <= round(py_cur):
+            return float(py)
+    return None
+
+def safestr(stdscr, y, x, txt, attr=0):
+    try: stdscr.addstr(int(y), int(x), txt, attr)
+    except curses.error: pass
+
+def safech(stdscr, y, x, ch, attr=0):
+    try: stdscr.addch(int(y), int(x), ch, attr)
+    except curses.error: pass
+
+# ─────────────────────────────────────────────────
+#  SISTEMA DE PARTICULAS
+# ─────────────────────────────────────────────────
+class Particula:
+    def __init__(self, x, y, ch, vx, vy, vida, color=4):
+        self.x, self.y = float(x), float(y)
+        self.ch = ch
+        self.vx, self.vy = vx, vy
+        self.vida = vida
+        self.vida_max = vida
+        self.color = color
+
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.vida -= 1
+        return self.vida > 0
+
+    def draw(self, stdscr):
+        safech(stdscr, int(self.y), int(self.x), self.ch,
+               curses.color_pair(self.color))
+
+def explosion(x, y, color=7):
+    """Genera particulas de explosion en estrella."""
+    parts = []
+    chars_exp = ['*', '\xb0', 'o', '+', '.', '`', '*', '\xb0']
+    for i, ch in enumerate(chars_exp):
+        ang = (i / len(chars_exp)) * 2 * math.pi
+        vx = math.cos(ang) * random.uniform(0.3, 0.9)
+        vy = math.sin(ang) * random.uniform(0.2, 0.6)
+        vida = random.randint(6, 14)
+        c = random.choice([color, 4, 6])
+        parts.append(Particula(x, y, ch, vx, vy, vida, c))
+    for ch in ['*', '\xb0', 'o']:
+        parts.append(Particula(x, y, ch, 0, 0, random.randint(3, 8), color))
+    return parts
+
+def polvo_aterrizaje(x, y):
+    """Pequenas particulas al aterrizar."""
+    parts = []
+    for _ in range(4):
+        ch = random.choice(PARTICULAS_ATER)
+        vx = random.choice([-0.6, -0.3, 0.3, 0.6])
+        parts.append(Particula(x + random.randint(-1, 1), y, ch, vx, -0.1, 5, 4))
+    return parts
+
+# ─────────────────────────────────────────────────
+#  JUGADOR
+# ─────────────────────────────────────────────────
+class Jugador:
+    def __init__(self, x, y):
+        self.x, self.y   = float(x), float(y)
+        self.vy, self.vx = 0.0, 0.0
+        self.suelo       = True
+        self.dir         = 1
+        self.recarga     = 0
+        self.inv         = 0
+        self.vidas       = 3
+        self.muerto      = False
+        self.exp_frame   = 0
+        self.particulas  = []
+        self.armado      = False
+        self.disparo_t   = 0   # cooldown ticks
+
+    def get_char(self, aterr):
+        if self.muerto:
+            fi = min(self.exp_frame // 3, len(EXPLODE_SEQ) - 1)
+            return EXPLODE_SEQ[fi]
+        if aterr:       return '@'
+        if not self.suelo: return char_salto(self.vy, self.vx)
+        return WALK_CHARS[int(self.x) % 4]
+
+    def get_top_char(self, aterr):
+        """Fila superior del personaje de 2 filas (cabeza/brazos)."""
+        if self.muerto:  return '*'
+        if aterr:        return '^'
+        if not self.suelo:
+            if self.vy < -0.5:
+                return '\u2191' if self.vx == 0 else ('\u2197' if self.vx > 0 else '\u2196')
+            if abs(self.vy) < 0.5: return '\xaf'
+            return '\u2193' if self.vx == 0 else ('\u2198' if self.vx > 0 else '\u2199')
+        return ['\\', '|', '/', '|'][int(self.x) % 4]  # brazos caminando
+
+    def get_color(self):
+        if self.muerto: return 7
+        if self.recarga > 0: return 1
+        return 3
+
+    def morir(self):
+        self.muerto = True
+        self.exp_frame = 0
+        self.particulas += explosion(self.x, self.y, color=7)
+
+    def update_muerte(self):
+        self.exp_frame += 1
+        self.particulas = [p for p in self.particulas if p.update()]
+        return self.exp_frame < len(EXPLODE_SEQ) * 3 + 20
+
+    def disparar(self):
+        if self.armado and self.disparo_t == 0:
+            self.disparo_t = 6
+            return {'wx': self.x, 'wy': self.y, 'vx': BALA_VEL * self.dir, 'vida': BALA_TICKS}
+        return None
+
+# ─────────────────────────────────────────────────
+#  DIBUJO DE ESCENA
+# ─────────────────────────────────────────────────
+def dibujar_nubes(stdscr, nubes, tick, cp, cam_x=0):
+    for n in nubes:
+        nx = int(n['wx']) - int(cam_x)
+        if nx + NUBE_W < 0 or nx >= ANCHO:
+            continue
+        for dy, linea in enumerate(NUBE_FORMA):
+            safestr(stdscr, n['y'] + dy, nx, linea, cp)
+
+def dibujar_plats(stdscr, plats, cp, cam_x=0):
+    for x1, x2, py in plats:
+        sx1 = x1 - int(cam_x)
+        w = x2 - x1
+        if sx1 + w < 0 or sx1 >= ANCHO:
+            continue
+        safestr(stdscr, py + 1, sx1, '\u2580' * w, cp)                          # tope
+        safestr(stdscr, py + 2, sx1, '\u2593' * w, cp)                          # relleno
+        safestr(stdscr, py + 3, sx1 + 1, '\u2591' * (w - 1), curses.color_pair(8))  # sombra
+
+def dibujar_hud(stdscr, nivel, vidas, recarga, puntos, armado=False):
+    corazones = '\u2665' * vidas + '\u2661' * (3 - vidas)
+    barra_r   = '\u2588' * (recarga * 12 // RECARGA_MAX) if recarga > 0 else ''
+    hud = " NVL{} {}  PUNTOS:{:04d}  [{:<12}]".format(nivel, corazones, puntos, barra_r)
+    safestr(stdscr, 0, 0, hud, curses.color_pair(3) | curses.A_BOLD)
+    if armado:
+        safestr(stdscr, 0, len(hud), ' [F]', curses.color_pair(5) | curses.A_BOLD)
+
+def dibujar_parallax(stdscr, cam_x, alto):
+    """3 capas de fondo con velocidades distintas — efecto parallax."""
+    # Capa 3: más lejos — velocidad ×0.15 (estrellas lejanas)
+    rng3 = random.Random(42)
+    for _ in range(22):
+        wx = rng3.randint(0, WORLD_W)
+        wy = rng3.randint(3, alto - 4)
+        sx = int(wx - cam_x * 0.15) % ANCHO
+        ch = rng3.choice(['.', '\xb7', '\''])
+        safestr(stdscr, wy, sx, ch, curses.color_pair(8))
+    # Capa 2: distancia media — velocidad ×0.40
+    rng2 = random.Random(77)
+    for _ in range(14):
+        wx = rng2.randint(0, WORLD_W)
+        wy = rng2.randint(4, alto - 3)
+        sx = int(wx - cam_x * 0.40) % ANCHO
+        ch = rng2.choice([':', ';', '\xb7'])
+        safestr(stdscr, wy, sx, ch, curses.color_pair(8))
+    # Capa 1: primer plano — velocidad ×0.75 (bits corruptos)
+    rng1 = random.Random(13)
+    for _ in range(8):
+        wx = rng1.randint(0, WORLD_W)
+        wy = rng1.randint(5, alto - 2)
+        sx = int(wx - cam_x * 0.75) % ANCHO
+        ch = rng1.choice(['0', '1', '#', ':'])
+        safestr(stdscr, wy, sx, ch, curses.color_pair(8))
+
+def dibujar_fondo_estrellas(stdscr, tick, ancho, alto, cam_x=0):
+    dibujar_parallax(stdscr, cam_x, alto)
+
+# ─────────────────────────────────────────────────
+#  PANTALLA GENERICA (credits / game over / win)
+# ─────────────────────────────────────────────────
+def pantalla(stdscr, lineas, color=3, animada=False):
+    stdscr.clear()
+    h, w = stdscr.getmaxyx()
+    total = len(lineas)
+    for i, l in enumerate(lineas):
+        y = max(0, h // 2 - total // 2 + i)
+        x = max(0, w // 2 - len(l) // 2)
+        attr = curses.color_pair(color) | curses.A_BOLD
+        if animada and i == 0:
+            attr |= curses.A_BLINK
+        safestr(stdscr, y, x, l, attr)
+    stdscr.refresh()
+    stdscr.nodelay(False)
+    stdscr.getch()
+    stdscr.nodelay(True)
+
+# ─────────────────────────────────────────────────
+#  PANTALLA DE CREDITOS / INICIO
+# ─────────────────────────────────────────────────
+def pantalla_intro(stdscr):
+    frames = 0
+    stdscr.nodelay(True)
+    logo = [
+        "  \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2563\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2563\u2588\u2588\u2588\u2588\u2588\u2588\u2563 \u2588\u2588\u2588\u2563   \u2588\u2588\u2588\u2563",
+        "     \u2588\u2588\u2554\u2550\u2550\u255d\u2588\u2588\u2554\u2550\u2550\u2550\u2550\u255d\u2588\u2588\u2554\u2550\u2550\u2588\u2588\u2563\u2588\u2588\u2588\u2588\u2563 \u2588\u2588\u2588\u2588\u2551",
+        "     \u2588\u2588\u2551   \u2588\u2588\u2588\u2588\u2588\u2563  \u2588\u2588\u2588\u2588\u2588\u2554\u255d\u2588\u2588\u2554\u2588\u2588\u2588\u2588\u2554\u2588\u2588\u2551",
+        "     \u2588\u2588\u2551   \u2588\u2588\u2554\u2550\u2550\u255d  \u2588\u2588\u2554\u2550\u2550\u2588\u2588\u2563\u2588\u2588\u2551\u255a\u2588\u2588\u2554\u255d\u2588\u2588\u2551",
+        "     \u2588\u2588\u2551   \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2563\u2588\u2588\u2551  \u2588\u2588\u2551\u2588\u2588\u2551 \u255a\u2550\u255d \u2588\u2588\u2551",
+        "     \u255a\u2550\u255d   \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u255d\u255a\u2550\u255d  \u255a\u2550\u255d\u255a\u2550\u255d     \u255a\u2550\u255d",
+    ]
+    while True:
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+        for i, l in enumerate(logo):
+            col = [3, 4, 1, 6, 2, 5][(i + frames // 8) % 6]
+            safestr(stdscr, 2 + i, max(0, w // 2 - len(l) // 2), l,
+                    curses.color_pair(col) | curses.A_BOLD)
+
+        subtitulo = "C O R R U P T A"
+        safestr(stdscr, 9, max(0, w // 2 - len(subtitulo) // 2), subtitulo,
+                curses.color_pair(6) | curses.A_BOLD)
+
+        historia = [
+            "",
+            "  Eres @, un simbolo heroe atrapado en una",
+            "  terminal corrompida por \xa7MALWARE\xa7.",
+            "  El Gran Cursor fue robado. Sin el,",
+            "  el mundo ASCII se congela para siempre.",
+            "",
+            "  \u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510",
+            "  \u2502  \u2190 \u2192       Mover                     \u2502",
+            "  \u2502  ESPACIO    Saltar (diagonal)         \u2502",
+            "  \u2502  z          Disparar (si armado)      \u2502",
+            "  \u2502  Nube       \u2192 Modo RECARGA (rojo)     \u2502",
+            "  \u2502  Recarga    \u2192 Atacar enemigos         \u2502",
+            "  \u2502  q          Salir                     \u2502",
+            "  \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518",
+            "",
+        ]
+        for i, l in enumerate(historia):
+            safestr(stdscr, 10 + i, max(0, w // 2 - 22), l, curses.color_pair(3))
+
+        pulso = '\u25b6  PRESIONA CUALQUIER TECLA  \u25c4' if (frames // 12) % 2 == 0 else \
+                '   PRESIONA CUALQUIER TECLA   '
+        safestr(stdscr, 10 + len(historia) + 1,
+                max(0, w // 2 - len(pulso) // 2), pulso,
+                curses.color_pair(4) | curses.A_BOLD)
+
+        creditos = "by  c h k d s k   \u2014   Terminal Corrupta v3.0"
+        safestr(stdscr, h - 2, max(0, w // 2 - len(creditos) // 2), creditos,
+                curses.color_pair(8))
+
+        rng = random.Random(frames // 5)
+        for _ in range(4):
+            py = rng.randint(2, h - 3)
+            px = rng.randint(0, w - 2)
+            ch = random.choice(['*', '\xb0', '.', '`'])
+            safestr(stdscr, py, px, ch, curses.color_pair(random.choice([1, 4, 6])))
+
+        stdscr.refresh()
+        key = stdscr.getch()
+        if key != -1:
+            break
+        frames += 1
+        time.sleep(0.05)
+
+# ─────────────────────────────────────────────────
+#  PANTALLA DE MUERTE ANIMADA
+# ─────────────────────────────────────────────────
+def animacion_muerte(stdscr, p, suelo):
+    """Muestra la explosion del personaje antes del game over."""
+    particulas = list(p.particulas)
+    particulas += explosion(p.x, p.y, color=7)
+    particulas += explosion(p.x + 1, p.y - 1, color=1)
+
+    for frame in range(35):
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+        msg = "!  \xa1PROCESO TERMINADO!  !" if frame % 6 < 3 else \
+              "   \xa1PROCESO TERMINADO!   "
+        safestr(stdscr, h // 2 - 3, max(0, w // 2 - len(msg) // 2),
+                msg, curses.color_pair(7) | curses.A_BOLD)
+
+        r = frame * 0.4
+        for ang_d in range(0, 360, 20):
+            ang = math.radians(ang_d)
+            ex = int(p.x + math.cos(ang) * r)
+            ey = int(p.y + math.sin(ang) * r * 0.5)
+            ch = random.choice(['*', '\xb0', 'o', '.', '+'])
+            col = random.choice([1, 4, 6, 7])
+            safestr(stdscr, ey, ex, ch, curses.color_pair(col))
+
+        particulas = [pt for pt in particulas if pt.update()]
+        for pt in particulas:
+            pt.draw(stdscr)
+
+        if frame > 10:
+            letras = ['@', '%', '#', '\xa7', '!']
+            for i, lt in enumerate(letras):
+                fy = int(p.y + (frame - 10) * 0.3 + i * 0.7)
+                fx = int(p.x + random.choice([-2, -1, 0, 1, 2]))
+                safestr(stdscr, fy, fx, lt, curses.color_pair(random.choice([1, 7])))
+
+        stdscr.refresh()
+        time.sleep(0.05)
+
+# ─────────────────────────────────────────────────
+#  CARA DE JEFES
+# ─────────────────────────────────────────────────
+BOSS_W = 13   # ancho de la cara del jefe
+
+def dibujar_buffer(stdscr, smx, wy, hp, tick):
+    """[BUFFER] con cara de 3 filas."""
+    angry = hp <= 1
+    blink = angry and tick % 4 < 2
+    col = curses.color_pair(1) if blink else curses.color_pair(6)
+    ojos = 'x---x' if angry else 'o---o'
+    boca = '/___\\' if angry else '\\___/'
+    safestr(stdscr, wy - 1, smx, '+--BUFFER--+', col | curses.A_BOLD)
+    safestr(stdscr, wy,     smx, '| {} |'.format(ojos), col | curses.A_BOLD)
+    safestr(stdscr, wy + 1, smx, '|  {}  |'.format(boca), col | curses.A_BOLD)
+
+def dibujar_malware(stdscr, smx, wy, hp, tick):
+    """§MALWARE§ con cara de 4 filas que cambia con el HP."""
+    angry = hp <= 2
+    blink = angry and tick % 3 < 2
+    col   = curses.color_pair(1) if blink else curses.color_pair(6)
+    if angry:
+        marco_t = '\u2554\u2550\u00a7MALWARE\u00a7\u2550\u2557'
+        ojos    = '\u2551 \u25c9\u2500\u2500\u2500\u2500\u2500\u25c9 \u2551'
+        boca    = '\u2551  /\u2500\u2500\u2500\u2500\u2500\\  \u2551'
+        marco_b = '\u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d'
+    else:
+        marco_t = '\u250c\u2500\u00a7MALWARE\u00a7\u2500\u2510'
+        ojos    = '\u2502 \xb0\u2500\u2500\u2500\u2500\u2500\xb0 \u2502'
+        boca    = '\u2502  \\\u2500\u2500\u2500\u2500\u2500/  \u2502'
+        marco_b = '\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518'
+    safestr(stdscr, wy - 1, smx, marco_t, col | curses.A_BOLD)
+    safestr(stdscr, wy,     smx, ojos,    col | curses.A_BOLD)
+    safestr(stdscr, wy + 1, smx, boca,    col | curses.A_BOLD)
+    safestr(stdscr, wy + 2, smx, marco_b, col | curses.A_BOLD)
+
+# ─────────────────────────────────────────────────
+#  NIVEL 1 — Terminal del Viento
+# ─────────────────────────────────────────────────
+def nivel1(stdscr):
+    SUELO = 18
+    cam_x = 0.0
+
+    def ws(wx): return int(wx - cam_x)
+
+    plats = [
+        (20, 30, 14), (45, 58, 11), (70, 82, 14), (95, 108, 9),
+        (120, 132, 6), (150, 162, 14), (175, 188, 11),
+        (200, 212, 7), (230, 242, 14), (260, 272, 9),
+    ]
+    nubes  = gen_nubes(5, 1)
+    p      = Jugador(2, SUELO)
+    partes = []
+    msg    = ''; msg_t = 0; aterr = 0; tick = 0; puntos = 0
+    balas  = []
+
+    enemigos = [
+        {'tipo': '%', 'wx': 55.0,  'wy': float(SUELO), 'vx':  0.45, 'vy': 0.0, 'vivo': True, 'timer': 0},
+        {'tipo': '%', 'wx': 110.0, 'wy': float(SUELO), 'vx': -0.45, 'vy': 0.0, 'vivo': True, 'timer': 0},
+        {'tipo': '#', 'wx': 85.0,  'wy': 3.0,          'vx':  0.0,  'vy': 0.0, 'vivo': True, 'timer': 0},
+        {'tipo': '%', 'wx': 165.0, 'wy': float(SUELO), 'vx':  0.5,  'vy': 0.0, 'vivo': True, 'timer': 0},
+        {'tipo': '#', 'wx': 140.0, 'wy': 3.0,          'vx':  0.0,  'vy': 0.0, 'vivo': True, 'timer': 0},
+    ]
+    jefe  = {'wx': 250.0, 'wy': 5.0, 'hp': 3, 'vivo': True, 'dir': 1}
+    armas = [
+        {'wx': 40.0,  'wy': float(SUELO), 'recogida': False},
+        {'wx': 130.0, 'wy': 11.0,         'recogida': False},
+    ]
+    mal_t = 0
+
+    while True:
+        # Camera auto-scroll (capped at world end)
+        cam_x = min(cam_x + CAM_VEL_N1, WORLD_W - ANCHO)
+        # Player cannot fall behind camera
+        p.x = max(p.x, cam_x + 2)
+
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+
+        # HUD
+        dibujar_hud(stdscr, 1, p.vidas, p.recarga, puntos, p.armado)
+        if msg_t > 0:
+            safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
+            msg_t -= 1
+
+        # Fondo dinamico
+        dibujar_fondo_estrellas(stdscr, tick, ANCHO, SUELO, cam_x)
+
+        # Suelo con textura
+        suelo_txt = ('\u2550\u2584' * (ANCHO // 2 + 1))[:ANCHO]
+        safestr(stdscr, SUELO + 1, 0, suelo_txt, curses.color_pair(5))
+        safestr(stdscr, SUELO + 2, 0, '\u2593' * ANCHO, curses.color_pair(5))
+
+        # Plataformas
+        dibujar_plats(stdscr, plats, curses.color_pair(5), cam_x)
+
+        # Nubes
+        if tick % 4 == 0:
+            for n in nubes:
+                n['wx'] -= n['vel']
+                if n['wx'] + NUBE_W < cam_x:
+                    n['wx'] = cam_x + ANCHO + random.randint(2, 10)
+                    n['y'] = random.randint(TECHO, 6)
+        dibujar_nubes(stdscr, nubes, tick, curses.color_pair(2), cam_x)
+
+        # Armas 'f'
+        for a in armas:
+            if not a['recogida']:
+                sax = ws(a['wx'])
+                if 0 <= sax < ANCHO:
+                    safestr(stdscr, int(a['wy']), sax, 'f',
+                            curses.color_pair(4) | curses.A_BOLD)
+                if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
+                    p.armado = True
+                    a['recogida'] = True
+                    msg = '\xa1ARMA F recogida! Z=disparar'; msg_t = 50
+
+        # Enemigos
+        vivos = []
+        for e in enemigos:
+            if not e['vivo']:
+                continue
+            t = e['tipo']
+            if t == '%':
+                e['wx'] += e['vx']
+                if e['wx'] <= 0 or e['wx'] >= WORLD_W - 1:
+                    e['vx'] *= -1
+                ch = '>' if e['vx'] > 0 else '<'
+            elif t == '#':
+                e['vy'] += GRAVEDAD * 0.8
+                e['wy'] += e['vy']
+                if e['wy'] >= SUELO:
+                    e['wy'] = float(SUELO); e['vy'] = 0.0
+                    e['timer'] += 1
+                    if e['timer'] > 80:
+                        e['vivo'] = False
+                        continue
+                ch = '#'
+            elif t == '!':
+                e['wx'] += e['vx']
+                if ws(e['wx']) < 0 or ws(e['wx']) >= ANCHO:
+                    continue  # off screen — drop without adding to vivos
+                ch = '!'
+            else:
+                ch = t
+
+            sex = ws(e['wx'])
+            if 0 <= sex < ANCHO:
+                safestr(stdscr, int(e['wy']), sex, ch,
+                        curses.color_pair(7) | curses.A_BOLD)
+
+            # Colision jugador
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0 and not p.muerto:
+                if t == '!':
+                    # Projectile: always damages regardless of recarga
+                    p.vidas -= 1; p.inv = 80
+                    msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+                    if p.vidas <= 0:
+                        p.x = float(ws(p.x))
+                        p.morir()
+                        animacion_muerte(stdscr, p, SUELO)
+                        return 'game_over'
+                    continue  # projectile is consumed
+                elif p.recarga > 0:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    msg = '\xa1PROCESO ELIMINADO! +10'; msg_t = 40; puntos += 10
+                    continue
+                else:
+                    p.vidas -= 1; p.inv = 90
+                    partes += [Particula(ws(p.x), p.y, random.choice(['*', '\xb0']),
+                                         random.uniform(-0.5, 0.5),
+                                         random.uniform(-0.3, 0.1), 8, 7)
+                               for _ in range(5)]
+                    msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+                    if p.vidas <= 0:
+                        p.x = float(ws(p.x))
+                        p.morir()
+                        animacion_muerte(stdscr, p, SUELO)
+                        return 'game_over'
+            vivos.append(e)
+        enemigos[:] = vivos
+
+        # Jefe [BUFFER]
+        if jefe['vivo']:
+            mal_t += 1
+            jefe['wx'] += jefe['dir'] * 0.3
+            if jefe['wx'] > 260 or jefe['wx'] < 240:
+                jefe['dir'] *= -1
+            sjx = ws(jefe['wx'])
+            if -BOSS_W < sjx < ANCHO:
+                dibujar_buffer(stdscr, max(0, sjx), int(jefe['wy']), jefe['hp'], tick)
+            # Proyectil del jefe cada 3s
+            if mal_t % 60 == 0:
+                enemigos.append({'tipo': '!', 'wx': float(jefe['wx']),
+                                 'wy': float(jefe['wy']), 'vx': -1.2, 'vy': 0.0,
+                                 'vivo': True, 'timer': 0})
+            # Golpe: caer encima (stomp)
+            if (p.vy > 0 and abs(p.x - (jefe['wx'] + 5)) < 7 and
+                    abs(p.y - jefe['wy']) < 2):
+                jefe['hp'] -= 1
+                p.vy = FUERZA_SALTO
+                partes += explosion(ws(jefe['wx'] + 5), jefe['wy'], color=4)
+                puntos += 20
+                msg = '[BUFFER] HP:{}  +20pts'.format(jefe['hp']); msg_t = 50
+                if jefe['hp'] <= 0:
+                    jefe['vivo'] = False
+                    partes += explosion(ws(jefe['wx'] + 4), jefe['wy'], color=6)
+                    partes += explosion(ws(jefe['wx'] + 6), jefe['wy'] - 1, color=1)
+                    msg = '\xa1[BUFFER] DESTRUIDO! Avanzando...'; msg_t = 90
+
+        # Transicion al nivel 2 cuando boss muerto y no quedan enemigos regulares
+        live_reg = [e for e in enemigos if e['vivo'] and e['tipo'] in ('%', '#')]
+        if not jefe['vivo'] and not live_reg:
+            for _ in range(20):
+                stdscr.clear()
+                safestr(stdscr, SUELO // 2, ANCHO // 2 - 12,
+                        '>> CARGANDO NIVEL 2... <<',
+                        curses.color_pair(4) | curses.A_BOLD)
+                for pt in partes:
+                    pt.update(); pt.draw(stdscr)
+                stdscr.refresh(); time.sleep(0.05)
+            return 'nivel2'
+
+        # Balas del jugador
+        balas_vivas = []
+        for b in balas:
+            b['wx'] += b['vx']
+            b['vida'] -= 1
+
+            # Remove if lifetime expired or off-screen
+            bsx = ws(b['wx'])
+            if b['vida'] <= 0:
+                if 0 <= bsx < ANCHO:
+                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
+                continue
+            if bsx < 0 or bsx >= ANCHO:
+                continue
+
+            hit = False
+            # Colision con enemigos
+            for e in [x for x in enemigos if x['vivo']]:
+                if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
+                    partes += explosion(bsx, b['wy'])
+                    e['vivo'] = False
+                    puntos += 10
+                    msg = '\xa1PROCESO ELIMINADO! +10'; msg_t = 40
+                    hit = True
+                    break
+            # Colision con jefe
+            if not hit and jefe['vivo']:
+                if (abs(b['wx'] - jefe['wx']) < BOSS_W and
+                        abs(b['wy'] - jefe['wy']) < 2):
+                    jefe['hp'] -= 1
+                    partes += explosion(bsx, b['wy'], color=4)
+                    puntos += 20
+                    msg = '[BUFFER] HP:{}  +20pts'.format(jefe['hp']); msg_t = 50
+                    if jefe['hp'] <= 0:
+                        jefe['vivo'] = False
+                        partes += explosion(ws(jefe['wx'] + 4), jefe['wy'], color=6)
+                        partes += explosion(ws(jefe['wx'] + 6), jefe['wy'] - 1, color=1)
+                        msg = '\xa1[BUFFER] DESTRUIDO! Avanzando...'; msg_t = 90
+                    hit = True
+            # Colision con plataforma
+            if not hit:
+                for (x1, x2, py) in plats:
+                    if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
+                        partes += explosion(bsx, b['wy'])
+                        hit = True
+                        break
+
+            if not hit:
+                safestr(stdscr, int(b['wy']), bsx, '\xb0', curses.color_pair(4))
+                balas_vivas.append(b)
+        balas[:] = balas_vivas
+
+        # Particulas
+        partes = [pt for pt in partes if pt.update()]
+        for pt in partes:
+            pt.draw(stdscr)
+
+        # Personaje (2 filas: cabeza arriba, cuerpo/piernas abajo)
+        pc  = p.get_char(aterr > 0)
+        pt2 = p.get_top_char(aterr > 0)
+        col = curses.color_pair(p.get_color()) | curses.A_BOLD
+        if p.inv > 0 and tick % 4 < 2:
+            col = curses.color_pair(7) | curses.A_BOLD
+        if aterr > 0:
+            col = curses.color_pair(4) | curses.A_BOLD; aterr -= 1
+        iy = int(round(p.y))
+        safestr(stdscr, iy - 1, ws(p.x), pt2, col)
+        safestr(stdscr, iy,     ws(p.x), pc,  col)
+
+        # Aura de recarga activa
+        if p.recarga > RECARGA_MAX // 2 and tick % 3 == 0:
+            aura_ch = random.choice(['*', '\xb0', '~'])
+            off = random.choice([-1, 1])
+            safestr(stdscr, iy + random.choice([-1, 0]),
+                    ws(p.x) + off, aura_ch, curses.color_pair(1))
+
+        stdscr.refresh()
+
+        # Input
+        key = stdscr.getch()
+        if key == curses.KEY_RIGHT:
+            p.dir = 1
+            if p.suelo:
+                p.x = min(p.x + 1.5, float(WORLD_W - 1))
+                partes += [Particula(ws(p.x) - 1, p.y, '.', -0.3, 0, 4, 8)] \
+                    if tick % 5 == 0 else []
+        elif key == curses.KEY_LEFT:
+            p.dir = -1
+            if p.suelo:
+                p.x = max(p.x - 1.5, cam_x + 2.0)
+                partes += [Particula(ws(p.x) + 1, p.y, '.', 0.3, 0, 4, 8)] \
+                    if tick % 5 == 0 else []
+        elif key == ord(' ') and p.suelo:
+            p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
+            partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
+                                  random.uniform(-0.4, 0.4), 0.1, 6, 4)
+                       for _ in range(4)]
+        elif key == ord('z'):
+            b = p.disparar()
+            if b:
+                balas.append(b)
+        elif key == ord('q'):
+            return 'quit'
+
+        # Fisica
+        prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
+        if not p.suelo:
+            p.x = max(cam_x + 2.0, min(float(WORLD_W - 1), p.x + p.vx))
+        p.suelo = False
+
+        if p.y < TECHO:
+            p.y, p.vy = float(TECHO), 0.0
+        if p.y >= SUELO:
+            if not p.suelo:
+                aterr = 4
+                partes += polvo_aterrizaje(ws(p.x), SUELO)
+            p.y, p.vy, p.vx, p.suelo = float(SUELO), 0.0, 0.0, True
+        elif p.vy >= 0:
+            pc_y = plat_col(prev_y, p.y, p.x, plats)
+            if pc_y is not None:
+                aterr = 4
+                partes += polvo_aterrizaje(ws(p.x), pc_y)
+                p.y, p.vy, p.vx, p.suelo = pc_y, 0.0, 0.0, True
+
+        if en_nube(p.x, p.y, nubes):
+            p.recarga = RECARGA_MAX
+        elif p.recarga > 0:
+            p.recarga -= 1
+        if p.inv > 0:
+            p.inv -= 1
+        if p.disparo_t > 0:
+            p.disparo_t -= 1
+
+        tick += 1
+        time.sleep(FPS)
+
+# ─────────────────────────────────────────────────
+#  NIVEL 2 — Nucleo Corrupto
+# ─────────────────────────────────────────────────
+def nivel2(stdscr):
+    SUELO_ALTO = ALTO      # falling past this = death
+    cam_x = 0.0
+
+    def ws(wx): return int(wx - cam_x)
+
+    plats = [
+        (5,   13,  18), (25,  35,  14), (50,  58,  10),
+        (70,  80,   7), (95, 105,  14), (120, 128,  18),
+        (140, 152,  11), (165, 175,  7), (190, 200,  14),
+        (215, 225,  18), (240, 252,  11), (265, 278,   7),
+    ]
+    nubes  = gen_nubes(8, 2)
+    p      = Jugador(3, 18); p.suelo = True
+    partes = []
+    msg    = ''; msg_t = 0; aterr = 0; tick = 0; puntos = 0
+    mal_t  = 0
+    balas  = []
+
+    malware     = {'wx': 260.0, 'wy': 8.0, 'hp': 5, 'vivo': True, 'dir': 1}
+    proyectiles = []
+    enemigos    = [
+        {'tipo': '\xa7', 'wx':  30.0, 'wy': 14.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx':  80.0, 'wy': 10.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx': 130.0, 'wy': 18.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx': 185.0, 'wy':  7.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx': 240.0, 'wy': 11.0, 'vivo': True},
+    ]
+    armas = [
+        {'wx':  25.0, 'wy': float(ALTO - 4), 'recogida': False},
+        {'wx': 120.0, 'wy': 10.0,            'recogida': False},
+        {'wx': 200.0, 'wy': 13.0,            'recogida': False},
+    ]
+
+    while True:
+        # Camera auto-scroll
+        cam_x = min(cam_x + CAM_VEL_N2, WORLD_W - ANCHO)
+        p.x = max(p.x, cam_x + 2)
+
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+
+        # HUD
+        dibujar_hud(stdscr, 2, p.vidas, p.recarga, puntos, p.armado)
+        if malware['vivo']:
+            barra = '\u2588' * malware['hp'] + '\u2591' * (5 - malware['hp'])
+            safestr(stdscr, 0, 42, '\xa7MALWARE\xa7[{}]'.format(barra),
+                    curses.color_pair(6) | curses.A_BOLD)
+        if msg_t > 0:
+            safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
+            msg_t -= 1
+
+        # Abismo
+        abyss = ('~\u2248' * (ANCHO // 2 + 1))[:ANCHO]
+        safestr(stdscr, ALTO, 0, abyss, curses.color_pair(7))
+        safestr(stdscr, ALTO + 1, 0, '\u2593' * ANCHO, curses.color_pair(7))
+
+        # Fondo: bits corruptos
+        rng2 = random.Random(tick // 6)
+        for _ in range(8):
+            by = rng2.randint(TECHO + 1, ALTO - 1)
+            bx = rng2.randint(0, ANCHO - 1)
+            safestr(stdscr, by, bx, rng2.choice(['0', '1', '.', ':']),
+                    curses.color_pair(8))
+
+        # Fondo estrellas
+        dibujar_fondo_estrellas(stdscr, tick, ANCHO, ALTO - 1, cam_x)
+
+        # Plataformas
+        dibujar_plats(stdscr, plats, curses.color_pair(5), cam_x)
+
+        # Nubes mas rapidas
+        if tick % 2 == 0:
+            for n in nubes:
+                n['wx'] -= n['vel']
+                if n['wx'] + NUBE_W < cam_x:
+                    n['wx'] = cam_x + ANCHO + random.randint(1, 8)
+                    n['y'] = random.randint(TECHO, 8)
+        dibujar_nubes(stdscr, nubes, tick, curses.color_pair(2), cam_x)
+
+        # Armas 'f'
+        for a in armas:
+            if not a['recogida']:
+                sax = ws(a['wx'])
+                if 0 <= sax < ANCHO:
+                    safestr(stdscr, int(a['wy']), sax, 'f',
+                            curses.color_pair(4) | curses.A_BOLD)
+                if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
+                    p.armado = True
+                    a['recogida'] = True
+                    msg = '\xa1ARMA F recogida! Z=disparar'; msg_t = 50
+
+        # Enemigos § (persiguen al jugador en world coords)
+        vivos = []
+        for e in enemigos:
+            if not e['vivo']:
+                continue
+            if tick % 3 == 0:
+                e['wx'] += 0.45 if e['wx'] < p.x else -0.45
+            arrow = '\u2192' if e['wx'] < p.x else '\u2190'
+            sex = ws(e['wx'])
+            if 0 <= sex < ANCHO - 1:
+                safestr(stdscr, int(e['wy']), sex,
+                        '{}\xa7'.format(arrow), curses.color_pair(7) | curses.A_BOLD)
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
+                if p.recarga > 0:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    msg = '\xa1\xa7 ELIMINADO! +15'; msg_t = 40; puntos += 15
+                    continue
+                else:
+                    p.vidas -= 1; p.inv = 90
+                    if p.vidas <= 0:
+                        p.x = float(ws(p.x))
+                        p.morir()
+                        animacion_muerte(stdscr, p, ALTO)
+                        return 'game_over'
+                    msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+            vivos.append(e)
+        enemigos[:] = vivos
+
+        # Enemigos ! aleatorios
+        if tick % 70 == 0:
+            enemigos.append({
+                'tipo': '!', 'wx': float(cam_x + random.randint(5, ANCHO - 5)),
+                'wy': float(random.randint(TECHO + 2, ALTO - 3)), 'vivo': True
+            })
+        for e in [x for x in enemigos if x['tipo'] == '!']:
+            sex = ws(e['wx'])
+            if 0 <= sex < ANCHO:
+                safestr(stdscr, int(e['wy']), sex, '!',
+                        curses.color_pair(7) | curses.A_BOLD)
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
+                p.vidas -= 1; p.inv = 80
+                e['vivo'] = False
+                if p.vidas <= 0:
+                    p.x = float(ws(p.x))
+                    p.morir()
+                    animacion_muerte(stdscr, p, ALTO)
+                    return 'game_over'
+        enemigos[:] = [e for e in enemigos if e.get('vivo', True)]
+
+        # §MALWARE§ — se mueve y dispara
+        if malware['vivo']:
+            mal_t += 1
+            malware['wx'] += malware['dir'] * 0.25
+            if malware['wx'] > 270 or malware['wx'] < 250:
+                malware['dir'] *= -1
+            smx = ws(malware['wx'])
+            if -BOSS_W < smx < ANCHO:
+                dibujar_malware(stdscr, max(0, smx), int(malware['wy']), malware['hp'], tick)
+            # Proyectiles triple cada 2.5s
+            if mal_t % 50 == 0:
+                for i in range(3):
+                    proyectiles.append({
+                        'wx': float(malware['wx'] - i * 2),
+                        'wy': float(malware['wy'] + i * 0.5),
+                        'vx': -1.4, 'vy': random.uniform(-0.05, 0.05)
+                    })
+            # Golpe: solo en modo recarga + caer encima
+            if (p.recarga > 0 and p.vy > 0 and
+                    abs(p.x - malware['wx']) < BOSS_W and
+                    abs(p.y - malware['wy']) < 2):
+                malware['hp'] -= 1
+                p.vy = FUERZA_SALTO
+                partes += explosion(ws(malware['wx']) + 4, malware['wy'], color=4)
+                puntos += 30
+                msg = '\xa1MALWARE DA\xd1ADO! HP:{}  +30pts'.format(malware['hp']); msg_t = 60
+                if malware['hp'] <= 0:
+                    malware['vivo'] = False
+                    for dx in range(-3, 4):
+                        partes += explosion(ws(malware['wx']) + 4 + dx,
+                                            malware['wy'] + random.choice([-1, 0, 1]),
+                                            color=random.choice([1, 4, 6, 7]))
+                    return 'victoria'
+
+        # Proyectiles del malware
+        activos = []
+        for pr in proyectiles:
+            pr['wx'] += pr['vx']; pr['wy'] += pr['vy']
+            spx = ws(pr['wx'])
+            if 0 <= spx < ANCHO and TECHO < pr['wy'] < ALTO:
+                safestr(stdscr, int(pr['wy']), spx, '\xbb',
+                        curses.color_pair(7) | curses.A_BOLD)
+                if abs(p.x - pr['wx']) < 2 and abs(p.y - pr['wy']) < 2 and p.inv == 0:
+                    if p.recarga == 0:
+                        p.vidas -= 1; p.inv = 80
+                        partes += explosion(ws(p.x), p.y, color=7)
+                        if p.vidas <= 0:
+                            p.x = float(ws(p.x))
+                            p.morir()
+                            animacion_muerte(stdscr, p, ALTO)
+                            return 'game_over'
+                    continue  # projectile consumed
+                activos.append(pr)
+        proyectiles[:] = activos
+
+        # Balas del jugador
+        balas_vivas = []
+        for b in balas:
+            b['wx'] += b['vx']
+            b['vida'] -= 1
+            bsx = ws(b['wx'])
+            if b['vida'] <= 0:
+                if 0 <= bsx < ANCHO:
+                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
+                continue
+            if bsx < 0 or bsx >= ANCHO:
+                continue
+
+            hit = False
+            # Colision con enemigos §
+            for e in [x for x in enemigos if x['vivo'] and x['tipo'] == '\xa7']:
+                if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
+                    partes += explosion(bsx, b['wy'])
+                    e['vivo'] = False
+                    puntos += 15
+                    msg = '\xa1\xa7 ELIMINADO! +15'; msg_t = 40
+                    hit = True
+                    break
+            # Colision con malware
+            if not hit and malware['vivo']:
+                if (abs(b['wx'] - malware['wx']) < BOSS_W and
+                        abs(b['wy'] - malware['wy']) < 3):
+                    malware['hp'] -= 1
+                    partes += explosion(bsx, b['wy'], color=4)
+                    puntos += 30
+                    msg = '\xa1MALWARE DA\xd1ADO! HP:{}  +30pts'.format(malware['hp']); msg_t = 60
+                    if malware['hp'] <= 0:
+                        malware['vivo'] = False
+                        for dx in range(-3, 4):
+                            partes += explosion(ws(malware['wx']) + 4 + dx,
+                                                malware['wy'] + random.choice([-1, 0, 1]),
+                                                color=random.choice([1, 4, 6, 7]))
+                        return 'victoria'
+                    hit = True
+            # Colision con plataforma
+            if not hit:
+                for (x1, x2, py) in plats:
+                    if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
+                        partes += explosion(bsx, b['wy'])
+                        hit = True
+                        break
+            if not hit:
+                safestr(stdscr, int(b['wy']), bsx, '\xb0', curses.color_pair(4))
+                balas_vivas.append(b)
+        balas[:] = balas_vivas
+
+        # Particulas
+        partes = [pt for pt in partes if pt.update()]
+        for pt in partes:
+            pt.draw(stdscr)
+
+        # Personaje (2 filas: cabeza arriba, cuerpo/piernas abajo)
+        pc  = p.get_char(aterr > 0)
+        pt2 = p.get_top_char(aterr > 0)
+        col = curses.color_pair(p.get_color()) | curses.A_BOLD
+        if p.inv > 0 and tick % 4 < 2:
+            col = curses.color_pair(7) | curses.A_BOLD
+        if aterr > 0:
+            col = curses.color_pair(4) | curses.A_BOLD; aterr -= 1
+        iy = int(round(p.y))
+        safestr(stdscr, iy - 1, ws(p.x), pt2, col)
+        safestr(stdscr, iy,     ws(p.x), pc,  col)
+
+        # Aura de recarga
+        if p.recarga > 0 and tick % 2 == 0:
+            aura_ch = random.choice(['*', '\xb0', '+'])
+            safestr(stdscr, iy, ws(p.x) + random.choice([-1, 1]),
+                    aura_ch, curses.color_pair(1))
+
+        stdscr.refresh()
+
+        # Input — nivel 2 permite mover en el aire
+        key = stdscr.getch()
+        if key == curses.KEY_RIGHT:
+            p.dir = 1
+            p.x = min(p.x + 1.5, float(WORLD_W - 1))
+        elif key == curses.KEY_LEFT:
+            p.dir = -1
+            p.x = max(p.x - 1.5, cam_x + 2.0)
+        elif key == ord(' ') and p.suelo:
+            p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
+            partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
+                                  random.uniform(-0.4, 0.4), 0.1, 6, 4)
+                       for _ in range(4)]
+        elif key == ord('z'):
+            b = p.disparar()
+            if b:
+                balas.append(b)
+        elif key == ord('q'):
+            return 'quit'
+
+        # Fisica
+        prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
+        if not p.suelo:
+            p.x = max(cam_x + 2.0, min(float(WORLD_W - 1), p.x + p.vx))
+        p.suelo = False
+
+        if p.y < TECHO:
+            p.y, p.vy = float(TECHO), 0.0
+        if p.y > ALTO:
+            p.vidas -= 1
+            if p.vidas <= 0:
+                p.x = float(ws(p.x))
+                p.morir()
+                animacion_muerte(stdscr, p, ALTO)
+                return 'game_over'
+            p.x = cam_x + 3.0
+            p.y, p.vy, p.vx, p.suelo = 18.0, 0.0, 0.0, True
+            partes += explosion(ws(p.x), ALTO, color=7)
+            msg = '\xa1CA\xcfSTE AL ABISMO! {}♥'.format(p.vidas); msg_t = 50
+        elif p.vy >= 0:
+            pc_y = plat_col(prev_y, p.y, p.x, plats)
+            if pc_y is not None:
+                aterr = 4
+                partes += polvo_aterrizaje(ws(p.x), pc_y)
+                p.y, p.vy, p.vx, p.suelo = pc_y, 0.0, 0.0, True
+
+        if en_nube(p.x, p.y, nubes):
+            p.recarga = RECARGA_MAX
+        elif p.recarga > 0:
+            p.recarga -= 1
+        if p.inv > 0:
+            p.inv -= 1
+        if p.disparo_t > 0:
+            p.disparo_t -= 1
+
+        tick += 1
+        time.sleep(FPS)
+
+# ─────────────────────────────────────────────────
+#  PANTALLA GAME OVER ANIMADA
+# ─────────────────────────────────────────────────
+def pantalla_game_over(stdscr):
+    frames = 0
+    stdscr.nodelay(True)
+    lineas = [
+        "  \u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557  ",
+        "  \u2551  \u2716  PROCESO TERMINADO  \u2716  \u2551  ",
+        "  \u2560\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2563  ",
+        "  \u2551  \xa7MALWARE\xa7 ha ganado.     \u2551  ",
+        "  \u2551  La terminal permanece    \u2551  ",
+        "  \u2551  CORRUPTA para siempre.   \u2551  ",
+        "  \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d  ",
+    ]
+    while frames < 80:
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+        for i, l in enumerate(lineas):
+            col = 7 if (frames // 6 + i) % 2 == 0 else 1
+            safestr(stdscr, h // 2 - 4 + i,
+                    max(0, w // 2 - len(l) // 2), l,
+                    curses.color_pair(col) | curses.A_BOLD)
+        for _ in range(6):
+            ry = random.randint(0, h - 2)
+            rx = random.randint(0, w - 2)
+            safestr(stdscr, ry, rx, random.choice(['\xa7', '%', '#', '!', '*', '\xb0']),
+                    curses.color_pair(random.choice([1, 7])))
+        stdscr.refresh(); time.sleep(0.05); frames += 1
+    stdscr.nodelay(False)
+    safestr(stdscr, h // 2 + 5, w // 2 - 14,
+            '\u2014 Presiona cualquier tecla \u2014',
+            curses.color_pair(3) | curses.A_BOLD)
+    stdscr.refresh(); stdscr.getch(); stdscr.nodelay(True)
+
+# ─────────────────────────────────────────────────
+#  PANTALLA DE VICTORIA
+# ─────────────────────────────────────────────────
+def pantalla_victoria(stdscr):
+    frames = 0
+    stdscr.nodelay(True)
+    lineas = [
+        "  \u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557  ",
+        "  \u2551   \u2605 \u2605 \u2605  VICTORIA  \u2605 \u2605 \u2605   \u2551  ",
+        "  \u2560\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2563  ",
+        "  \u2551  \xa1El Gran Cursor recuperado! \u2551  ",
+        "  \u2551  La terminal ha sido         \u2551  ",
+        "  \u2551  RESTAURADA.  > _            \u2551  ",
+        "  \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d  ",
+    ]
+    colores = [3, 4, 2, 5, 3, 4, 2]
+    while frames < 100:
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+        for i, l in enumerate(lineas):
+            col = colores[(i + frames // 10) % len(colores)]
+            safestr(stdscr, h // 2 - 4 + i,
+                    max(0, w // 2 - len(l) // 2), l,
+                    curses.color_pair(col) | curses.A_BOLD)
+        for _ in range(5):
+            ry = random.randint(1, h // 2 - 5)
+            rx = random.randint(2, w - 3)
+            for ch, dy, dx in [('*', 0, 0), ('\xb0', -1, 0), ('o', 1, 0),
+                                ('+', 0, -1), ('+', 0, 1)]:
+                safestr(stdscr, ry + dy, rx + dx, ch,
+                        curses.color_pair(random.choice([3, 4, 2, 5, 6])))
+        stdscr.refresh(); time.sleep(0.05); frames += 1
+    stdscr.nodelay(False)
+    safestr(stdscr, h // 2 + 5, w // 2 - 14,
+            '\u2014 Presiona cualquier tecla \u2014',
+            curses.color_pair(3) | curses.A_BOLD)
+    stdscr.refresh(); stdscr.getch(); stdscr.nodelay(True)
+
+# ─────────────────────────────────────────────────
+#  MAIN
+# ─────────────────────────────────────────────────
+def main(stdscr):
+    curses.start_color()
+    curses.use_default_colors()
+    curses.init_pair(1, curses.COLOR_RED,     -1)
+    curses.init_pair(2, curses.COLOR_WHITE,   -1)
+    curses.init_pair(3, curses.COLOR_CYAN,    -1)
+    curses.init_pair(4, curses.COLOR_YELLOW,  -1)
+    curses.init_pair(5, curses.COLOR_GREEN,   -1)
+    curses.init_pair(6, curses.COLOR_MAGENTA, -1)
+    curses.init_pair(7, curses.COLOR_RED,     -1)
+    curses.init_pair(8, curses.COLOR_BLACK,   -1)
+    if curses.COLORS >= 256:
+        curses.init_pair(8, 240, -1)
+
+    curses.curs_set(0)
+    stdscr.keypad(True)
+    stdscr.nodelay(True)
+
+    midi = os.path.join(os.path.dirname(__file__), 'dnb_8bit_loop.mid')
+    musica = MusicaFondo(midi)
+    musica.iniciar()
+
+    pantalla_intro(stdscr)
+
+    resultado = nivel1(stdscr)
+
+    if resultado == 'nivel2':
+        pantalla(stdscr, [
+            '  \xa1\xa1 [BUFFER] DESTRUIDO !!  ',
+            '',
+            ' >> Entrando al N\xdaCLEO CORRUPTO <<',
+            '',
+            '  \xa7MALWARE\xa7 te espera...',
+            '',
+            '  RECUERDA: toca una NUBE \u2192 modo rojo',
+            '  En modo ROJO puedes golpear al jefe',
+            '  O usa Z para disparar con el ARMA F',
+            '',
+            '  \u2014 Presiona cualquier tecla \u2014',
+        ], color=6)
+        resultado = nivel2(stdscr)
+
+    musica.detener()
+
+    if resultado == 'victoria':
+        pantalla_victoria(stdscr)
+    elif resultado == 'game_over':
+        pantalla_game_over(stdscr)
+
+curses.wrapper(main)
