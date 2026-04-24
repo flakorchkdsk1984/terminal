@@ -145,7 +145,9 @@ class Jugador:
         self.exp_frame   = 0
         self.particulas  = []
         self.armado      = False
-        self.disparo_t   = 0   # cooldown ticks
+        self.disparo_t   = 0   # shooting cooldown ticks
+        self.corriendo   = False
+        self.fight_t     = 0   # punch countdown (15 ticks)
 
     def get_char(self, aterr):
         if self.muerto:
@@ -415,6 +417,7 @@ def dibujar_malware(stdscr, smx, wy, hp, tick):
 #  NIVEL 1 — Terminal del Viento
 # ─────────────────────────────────────────────────
 def nivel1(stdscr):
+    curses.set_bg_color(16, 16, 22)
     SUELO = 18
     cam_x = 0.0
 
@@ -560,6 +563,15 @@ def nivel1(stdscr):
             vivos.append(e)
         enemigos[:] = vivos
 
+        # Fight punch hitbox (nivel1)
+        if p.fight_t == 12:
+            for e in enemigos:
+                if e.get('vivo', False) and abs(p.x - e['wx']) < 3 and abs(p.y - e['wy']) < 1:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    puntos += 20
+                    msg = '\xa1PUNETAZO! +20'; msg_t = 40
+
         # Jefe [BUFFER]
         if jefe['vivo']:
             mal_t += 1
@@ -599,7 +611,7 @@ def nivel1(stdscr):
                 for pt in partes:
                     pt.update(); pt.draw(stdscr)
                 stdscr.refresh(); time.sleep(0.05)
-            return 'nivel2'
+            return 'nivel_sig'
 
         # Balas del jugador
         balas_vivas = []
@@ -661,18 +673,21 @@ def nivel1(stdscr):
         # Personaje — sprite 8-bit
         if aterr > 0:
             aterr -= 1
-            p_state = 'land'
+            p_state = 'land'; p_frame = 0
+        elif p.fight_t > 0:
+            p_state = 'fight'; p_frame = (15 - p.fight_t) // 5
         elif not p.suelo:
-            p_state = 'jump' if p.vy < 0 else 'fall'
+            p_state = 'jump' if p.vy < 0 else 'fall'; p_frame = 0
+        elif p.corriendo:
+            p_state = 'run'; p_frame = (tick // 3) % 4
         else:
-            p_state = 'walk'
-        p_frame = int(p.x / 2) % 4 if p_state == 'walk' else 0
+            p_state = 'walk'; p_frame = (tick // 5) % 4
         color_override = (255, 60, 60) if p.recarga > 0 else None
         if p.inv > 0 and tick % 4 < 2:
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = iy * CELL_H
+        py_pixel = (iy - 1) * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         # Aura de recarga activa
@@ -685,19 +700,27 @@ def nivel1(stdscr):
         stdscr.refresh()
 
         # Input
+        p.corriendo = False
         key = stdscr.getch()
+        keys_pg = pygame.key.get_pressed()
         if key == curses.KEY_RIGHT:
             p.dir = 1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5:
+                p.corriendo = True
             if p.suelo:
-                p.x = min(p.x + 1.5, float(WORLD_W - 1))
-                partes += [Particula(ws(p.x) - 1, p.y, '.', -0.3, 0, 4, 8)] \
-                    if tick % 5 == 0 else []
+                p.x = min(p.x + vel, float(WORLD_W - 1))
+                if not p.corriendo and tick % 5 == 0:
+                    partes += [Particula(ws(p.x) - 1, p.y, '.', -0.3, 0, 4, 8)]
         elif key == curses.KEY_LEFT:
             p.dir = -1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5:
+                p.corriendo = True
             if p.suelo:
-                p.x = max(p.x - 1.5, cam_x + 2.0)
-                partes += [Particula(ws(p.x) + 1, p.y, '.', 0.3, 0, 4, 8)] \
-                    if tick % 5 == 0 else []
+                p.x = max(p.x - vel, cam_x + 2.0)
+                if not p.corriendo and tick % 5 == 0:
+                    partes += [Particula(ws(p.x) + 1, p.y, '.', 0.3, 0, 4, 8)]
         elif key == ord(' ') and p.suelo:
             p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
@@ -707,6 +730,8 @@ def nivel1(stdscr):
             b = p.disparar()
             if b:
                 balas.append(b)
+        elif key == ord('x') and p.fight_t == 0:
+            p.fight_t = 15
         elif key == ord('q'):
             return 'quit'
 
@@ -738,6 +763,8 @@ def nivel1(stdscr):
             p.inv -= 1
         if p.disparo_t > 0:
             p.disparo_t -= 1
+        if p.fight_t > 0:
+            p.fight_t -= 1
 
         tick += 1
         time.sleep(FPS)
@@ -746,6 +773,7 @@ def nivel1(stdscr):
 #  NIVEL 2 — Nucleo Corrupto
 # ─────────────────────────────────────────────────
 def nivel2(stdscr):
+    curses.set_bg_color(30, 10, 40)
     SUELO_ALTO = ALTO      # falling past this = death
     cam_x = 0.0
 
@@ -864,6 +892,15 @@ def nivel2(stdscr):
             vivos.append(e)
         enemigos[:] = vivos
 
+        # Fight punch hitbox (nivel2)
+        if p.fight_t == 12:
+            for e in enemigos:
+                if e.get('vivo', False) and abs(p.x - e['wx']) < 3 and abs(p.y - e['wy']) < 1:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    puntos += 20
+                    msg = '\xa1PUNETAZO! +20'; msg_t = 40
+
         # Enemigos ! aleatorios
         if tick % 70 == 0:
             enemigos.append({
@@ -916,7 +953,7 @@ def nivel2(stdscr):
                         partes += explosion(ws(malware['wx']) + 4 + dx,
                                             malware['wy'] + random.choice([-1, 0, 1]),
                                             color=random.choice([1, 4, 6, 7]))
-                    return 'victoria'
+                    return 'nivel_sig'
 
         # Proyectiles del malware
         activos = []
@@ -976,7 +1013,7 @@ def nivel2(stdscr):
                             partes += explosion(ws(malware['wx']) + 4 + dx,
                                                 malware['wy'] + random.choice([-1, 0, 1]),
                                                 color=random.choice([1, 4, 6, 7]))
-                        return 'victoria'
+                        return 'nivel_sig'
                     hit = True
             # Colision con plataforma
             if not hit:
@@ -998,18 +1035,21 @@ def nivel2(stdscr):
         # Personaje — sprite 8-bit
         if aterr > 0:
             aterr -= 1
-            p_state = 'land'
+            p_state = 'land'; p_frame = 0
+        elif p.fight_t > 0:
+            p_state = 'fight'; p_frame = (15 - p.fight_t) // 5
         elif not p.suelo:
-            p_state = 'jump' if p.vy < 0 else 'fall'
+            p_state = 'jump' if p.vy < 0 else 'fall'; p_frame = 0
+        elif p.corriendo:
+            p_state = 'run'; p_frame = (tick // 3) % 4
         else:
-            p_state = 'walk'
-        p_frame = int(p.x / 2) % 4 if p_state == 'walk' else 0
+            p_state = 'walk'; p_frame = (tick // 5) % 4
         color_override = (255, 60, 60) if p.recarga > 0 else None
         if p.inv > 0 and tick % 4 < 2:
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = iy * CELL_H
+        py_pixel = (iy - 1) * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         # Aura de recarga
@@ -1021,13 +1061,21 @@ def nivel2(stdscr):
         stdscr.refresh()
 
         # Input — nivel 2 permite mover en el aire
+        p.corriendo = False
         key = stdscr.getch()
+        keys_pg = pygame.key.get_pressed()
         if key == curses.KEY_RIGHT:
             p.dir = 1
-            p.x = min(p.x + 1.5, float(WORLD_W - 1))
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5:
+                p.corriendo = True
+            p.x = min(p.x + vel, float(WORLD_W - 1))
         elif key == curses.KEY_LEFT:
             p.dir = -1
-            p.x = max(p.x - 1.5, cam_x + 2.0)
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5:
+                p.corriendo = True
+            p.x = max(p.x - vel, cam_x + 2.0)
         elif key == ord(' ') and p.suelo:
             p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
@@ -1037,6 +1085,8 @@ def nivel2(stdscr):
             b = p.disparar()
             if b:
                 balas.append(b)
+        elif key == ord('x') and p.fight_t == 0:
+            p.fight_t = 15
         elif key == ord('q'):
             return 'quit'
 
@@ -1074,6 +1124,1021 @@ def nivel2(stdscr):
             p.inv -= 1
         if p.disparo_t > 0:
             p.disparo_t -= 1
+        if p.fight_t > 0:
+            p.fight_t -= 1
+
+        tick += 1
+        time.sleep(FPS)
+
+# ─────────────────────────────────────────────────
+#  PANTALLA DE TRANSICION
+# ─────────────────────────────────────────────────
+def pantalla_transicion(stdscr, nivel_num, titulo):
+    """Pantalla animada entre niveles."""
+    colores_nivel = {1: 3, 2: 6, 3: 1, 4: 1, 5: 7}
+    color = colores_nivel.get(nivel_num, 6)
+    lineas = [
+        '',
+        '  N I V E L  {}  '.format(nivel_num),
+        '',
+        '  {}  '.format(titulo),
+        '',
+        '  \xa1Preparate!',
+        '',
+        '  \u2014 Presiona cualquier tecla \u2014',
+    ]
+    stdscr.nodelay(False)
+    for frame in range(120):
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+        for i, l in enumerate(lineas):
+            attr = curses.color_pair(color) | curses.A_BOLD
+            if i == 1 and (frame // 8) % 2 == 0:
+                attr |= curses.A_BLINK
+            safestr(stdscr, h // 2 - 4 + i, max(0, w // 2 - len(l) // 2), l, attr)
+        stdscr.refresh()
+        time.sleep(0.03)
+        key = stdscr.getch()
+        if key != -1:
+            break
+    stdscr.nodelay(True)
+
+# ─────────────────────────────────────────────────
+#  NIVEL 3 — Firewall Infernal
+# ─────────────────────────────────────────────────
+def nivel3(stdscr):
+    curses.set_bg_color(50, 10, 10)
+    SUELO = 16
+    world_w = 320
+    cam_vel = 0.55
+    cam_x = 0.0
+
+    def ws(wx): return int(wx - cam_x)
+
+    plats = [
+        (10, 18, 12), (30, 38, 9), (55, 63, 14), (80, 88, 7),
+        (100, 108, 11), (125, 133, 14), (148, 156, 9),
+        (170, 178, 13), (195, 203, 7), (220, 228, 11),
+        (245, 253, 14), (268, 276, 9), (290, 298, 12),
+    ]
+    nubes = gen_nubes(6, 2)
+    p = Jugador(3, SUELO)
+    partes = []
+    msg = ''; msg_t = 0; aterr = 0; tick = 0; puntos = 0
+    balas = []
+    mal_t = 0
+    proyectiles = []
+
+    enemigos = [
+        {'tipo': '%',   'wx':  40.0, 'wy': float(SUELO), 'vx':  0.7, 'vy': 0.0, 'vivo': True, 'timer': 0},
+        {'tipo': '\xa7','wx':  70.0, 'wy':  9.0,         'vivo': True},
+        {'tipo': '%',   'wx': 100.0, 'wy': float(SUELO), 'vx': -0.7, 'vy': 0.0, 'vivo': True, 'timer': 0},
+        {'tipo': '\xa7','wx': 145.0, 'wy': 11.0,         'vivo': True},
+        {'tipo': '%',   'wx': 185.0, 'wy': float(SUELO), 'vx':  0.7, 'vy': 0.0, 'vivo': True, 'timer': 0},
+        {'tipo': '\xa7','wx': 215.0, 'wy':  9.0,         'vivo': True},
+        {'tipo': '%',   'wx': 255.0, 'wy': float(SUELO), 'vx': -0.7, 'vy': 0.0, 'vivo': True, 'timer': 0},
+    ]
+    jefe = {'wx': 290.0, 'wy': 6.0, 'hp': 4, 'vivo': True, 'dir': 1}
+    armas = [
+        {'wx':  35.0, 'wy': float(SUELO), 'recogida': False},
+        {'wx': 150.0, 'wy': 11.0,         'recogida': False},
+    ]
+
+    while True:
+        cam_x = min(cam_x + cam_vel, world_w - ANCHO)
+        p.x = max(p.x, cam_x + 2)
+
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+
+        dibujar_hud(stdscr, 3, p.vidas, p.recarga, puntos, p.armado)
+        if jefe['vivo']:
+            barra = '\u2588' * jefe['hp'] + '\u2591' * (4 - jefe['hp'])
+            safestr(stdscr, 0, 42, '[FIREWALL][{}]'.format(barra),
+                    curses.color_pair(1) | curses.A_BOLD)
+        if msg_t > 0:
+            safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
+            msg_t -= 1
+
+        suelo_txt = ('\u2550\u2584' * (ANCHO // 2 + 1))[:ANCHO]
+        safestr(stdscr, SUELO + 1, 0, suelo_txt, curses.color_pair(1))
+        safestr(stdscr, SUELO + 2, 0, '\u2593' * ANCHO, curses.color_pair(1))
+
+        dibujar_fondo_estrellas(stdscr, tick, ANCHO, SUELO, cam_x)
+        dibujar_plats(stdscr, plats, curses.color_pair(1), cam_x)
+
+        if tick % 3 == 0:
+            for n in nubes:
+                n['wx'] -= n['vel']
+                if n['wx'] + NUBE_W < cam_x:
+                    n['wx'] = cam_x + ANCHO + random.randint(2, 10)
+                    n['y'] = random.randint(TECHO, 6)
+        dibujar_nubes(stdscr, nubes, tick, curses.color_pair(1), cam_x)
+
+        for a in armas:
+            if not a['recogida']:
+                sax = ws(a['wx'])
+                if 0 <= sax < ANCHO:
+                    SPR.draw_sprite(stdscr._screen, 'WEAPON_F', tick % 2, sax * CELL_W, int(a['wy']) * CELL_H)
+                if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
+                    p.armado = True; a['recogida'] = True
+                    msg = '\xa1ARMA F recogida! Z=disparar'; msg_t = 50
+
+        # Fight punch hitbox
+        if p.fight_t == 12:
+            for e in enemigos:
+                if e.get('vivo', False) and abs(p.x - e['wx']) < 3 and abs(p.y - e['wy']) < 1:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    puntos += 20
+                    msg = '\xa1PUNETAZO! +20'; msg_t = 40
+
+        vivos = []
+        for e in enemigos:
+            if not e.get('vivo', True):
+                continue
+            t = e['tipo']
+            if t == '%':
+                e['wx'] += e['vx']
+                if e['wx'] <= 0 or e['wx'] >= world_w - 1:
+                    e['vx'] *= -1
+                sex = ws(e['wx'])
+                if 0 <= sex < ANCHO:
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_ZOMBIE', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            elif t == '\xa7':
+                if tick % 3 == 0:
+                    e['wx'] += 0.7 if e['wx'] < p.x else -0.7
+                sex = ws(e['wx'])
+                if 0 <= sex < ANCHO - 1:
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            elif t == '!':
+                e['wx'] += e.get('vx', -1.3)
+                sex = ws(e['wx'])
+                if sex < 0 or sex >= ANCHO:
+                    continue
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            sex = ws(e['wx'])
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0 and not p.muerto:
+                if t == '!':
+                    p.vidas -= 1; p.inv = 80
+                    msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+                    if p.vidas <= 0:
+                        p.x = float(ws(p.x)); p.morir()
+                        animacion_muerte(stdscr, p, SUELO); return 'game_over'
+                    continue
+                elif p.recarga > 0:
+                    e['vivo'] = False
+                    partes += explosion(sex, e['wy'], color=4)
+                    msg = '\xa1ELIMINADO! +10'; msg_t = 40; puntos += 10
+                    continue
+                else:
+                    p.vidas -= 1; p.inv = 90
+                    msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+                    if p.vidas <= 0:
+                        p.x = float(ws(p.x)); p.morir()
+                        animacion_muerte(stdscr, p, SUELO); return 'game_over'
+            vivos.append(e)
+        enemigos[:] = vivos
+
+        # Jefe [FIREWALL]
+        if jefe['vivo']:
+            mal_t += 1
+            jefe['wx'] += jefe['dir'] * 0.35
+            if jefe['wx'] > 300 or jefe['wx'] < 280:
+                jefe['dir'] *= -1
+            sjx = ws(jefe['wx'])
+            if -12 < sjx < ANCHO:
+                col = curses.color_pair(7) | curses.A_BOLD if (jefe['hp'] <= 2 and tick % 4 < 2) else curses.color_pair(1) | curses.A_BOLD
+                safestr(stdscr, int(jefe['wy']),     max(0, sjx), '[FIREWALL]', col)
+                safestr(stdscr, int(jefe['wy']) + 1, max(0, sjx), '|  >>>   |', col)
+            # Projectile every 90 ticks
+            if mal_t % 90 == 0:
+                enemigos.append({'tipo': '!', 'wx': float(jefe['wx']),
+                                 'wy': float(jefe['wy']), 'vx': -1.3, 'vy': 0.0,
+                                 'vivo': True, 'timer': 0})
+            # Hit: stomp
+            if (p.vy > 0 and abs(p.x - (jefe['wx'] + 4)) < 6 and
+                    abs(p.y - jefe['wy']) < 2):
+                jefe['hp'] -= 1; p.vy = FUERZA_SALTO
+                partes += explosion(ws(jefe['wx'] + 4), jefe['wy'], color=1)
+                puntos += 30
+                msg = '[FIREWALL] HP:{}  +30pts'.format(jefe['hp']); msg_t = 50
+                if jefe['hp'] <= 0:
+                    jefe['vivo'] = False
+                    for dx in range(-3, 4):
+                        partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'], color=random.choice([1, 7]))
+                    msg = '\xa1[FIREWALL] DESTRUIDO!'; msg_t = 90
+
+        live_reg = [e for e in enemigos if e.get('vivo') and e['tipo'] in ('%', '\xa7')]
+        if not jefe['vivo'] and not live_reg:
+            for _ in range(20):
+                stdscr.clear()
+                safestr(stdscr, SUELO // 2, ANCHO // 2 - 12,
+                        '>> CARGANDO NIVEL 4... <<',
+                        curses.color_pair(4) | curses.A_BOLD)
+                for pt in partes:
+                    pt.update()
+                    pt.draw(stdscr)
+                stdscr.refresh(); time.sleep(0.05)
+            return 'nivel_sig'
+
+        balas_vivas = []
+        for b in balas:
+            b['wx'] += b['vx']; b['vida'] -= 1
+            bsx = ws(b['wx'])
+            if b['vida'] <= 0:
+                if 0 <= bsx < ANCHO:
+                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
+                continue
+            if bsx < 0 or bsx >= ANCHO:
+                continue
+            hit = False
+            for e in [x for x in enemigos if x.get('vivo')]:
+                if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
+                    partes += explosion(bsx, b['wy']); e['vivo'] = False
+                    puntos += 10; msg = '\xa1ELIMINADO! +10'; msg_t = 40; hit = True; break
+            if not hit and jefe['vivo']:
+                if abs(b['wx'] - jefe['wx']) < 10 and abs(b['wy'] - jefe['wy']) < 2:
+                    jefe['hp'] -= 1; partes += explosion(bsx, b['wy'], color=1)
+                    puntos += 30; msg = '[FIREWALL] HP:{}  +30pts'.format(jefe['hp']); msg_t = 50
+                    if jefe['hp'] <= 0:
+                        jefe['vivo'] = False
+                        for dx in range(-3, 4):
+                            partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'], color=random.choice([1, 7]))
+                        msg = '\xa1[FIREWALL] DESTRUIDO!'; msg_t = 90
+                    hit = True
+            if not hit:
+                for (x1, x2, py) in plats:
+                    if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
+                        partes += explosion(bsx, b['wy']); hit = True; break
+            if not hit:
+                SPR.draw_sprite(stdscr._screen, 'BULLET', tick % 2, bsx * CELL_W, int(b['wy']) * CELL_H)
+                balas_vivas.append(b)
+        balas[:] = balas_vivas
+
+        partes = [pt for pt in partes if pt.update()]
+        for pt in partes:
+            pt.draw(stdscr)
+
+        # State priority
+        if aterr > 0:
+            aterr -= 1; p_state = 'land'; p_frame = 0
+        elif p.fight_t > 0:
+            p_state = 'fight'; p_frame = (15 - p.fight_t) // 5
+        elif not p.suelo:
+            p_state = 'jump' if p.vy < 0 else 'fall'; p_frame = 0
+        elif p.corriendo:
+            p_state = 'run'; p_frame = (tick // 3) % 4
+        else:
+            p_state = 'walk'; p_frame = (tick // 5) % 4
+        color_override = (255, 60, 60) if p.recarga > 0 else None
+        if p.inv > 0 and tick % 4 < 2:
+            color_override = (255, 80, 80)
+        iy = int(round(p.y))
+        px_pixel = ws(p.x) * CELL_W
+        py_pixel = (iy - 1) * CELL_H
+        SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
+
+        if p.recarga > RECARGA_MAX // 2 and tick % 3 == 0:
+            safestr(stdscr, iy + random.choice([-1, 0]),
+                    ws(p.x) + random.choice([-1, 1]),
+                    random.choice(['*', '\xb0', '~']), curses.color_pair(1))
+
+        stdscr.refresh()
+
+        p.corriendo = False
+        key = stdscr.getch()
+        keys_pg = pygame.key.get_pressed()
+        if key == curses.KEY_RIGHT:
+            p.dir = 1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5: p.corriendo = True
+            if p.suelo:
+                p.x = min(p.x + vel, float(world_w - 1))
+        elif key == curses.KEY_LEFT:
+            p.dir = -1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5: p.corriendo = True
+            if p.suelo:
+                p.x = max(p.x - vel, cam_x + 2.0)
+        elif key == ord(' ') and p.suelo:
+            p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
+            partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
+                                  random.uniform(-0.4, 0.4), 0.1, 6, 4) for _ in range(4)]
+        elif key == ord('z'):
+            b = p.disparar()
+            if b: balas.append(b)
+        elif key == ord('x') and p.fight_t == 0:
+            p.fight_t = 15
+        elif key == ord('q'):
+            return 'quit'
+
+        prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
+        if not p.suelo:
+            p.x = max(cam_x + 2.0, min(float(world_w - 1), p.x + p.vx))
+        p.suelo = False
+
+        if p.y < TECHO:
+            p.y, p.vy = float(TECHO), 0.0
+        if p.y >= SUELO:
+            if not p.suelo:
+                aterr = 4; partes += polvo_aterrizaje(ws(p.x), SUELO)
+            p.y, p.vy, p.vx, p.suelo = float(SUELO), 0.0, 0.0, True
+        elif p.vy >= 0:
+            pc_y = plat_col(prev_y, p.y, p.x, plats)
+            if pc_y is not None:
+                aterr = 4; partes += polvo_aterrizaje(ws(p.x), pc_y)
+                p.y, p.vy, p.vx, p.suelo = pc_y, 0.0, 0.0, True
+
+        if en_nube(p.x, p.y, nubes):
+            p.recarga = RECARGA_MAX
+        elif p.recarga > 0:
+            p.recarga -= 1
+        if p.inv > 0: p.inv -= 1
+        if p.disparo_t > 0: p.disparo_t -= 1
+        if p.fight_t > 0: p.fight_t -= 1
+
+        tick += 1
+        time.sleep(FPS)
+
+# ─────────────────────────────────────────────────
+#  NIVEL 4 — RAM Corrupta
+# ─────────────────────────────────────────────────
+def nivel4(stdscr):
+    curses.set_bg_color(70, 5, 5)
+    SUELO_ALTO = ALTO
+    world_w = 350
+    cam_vel = 0.65
+    cam_x = 0.0
+
+    def ws(wx): return int(wx - cam_x)
+
+    plats = [
+        (5, 11, 18), (20, 26, 14), (38, 44, 10), (56, 62, 7),
+        (74, 80, 14), (92, 98, 18), (110, 116, 11), (128, 134, 7),
+        (146, 152, 14), (164, 170, 18), (182, 188, 11), (200, 206, 7),
+        (218, 224, 14), (236, 242, 10), (254, 260, 7), (272, 278, 14),
+        (290, 296, 10), (308, 314, 7), (326, 332, 14),
+    ]
+    nubes = gen_nubes(8, 3)
+    p = Jugador(3, 18); p.suelo = True
+    partes = []
+    msg = ''; msg_t = 0; aterr = 0; tick = 0; puntos = 0
+    balas = []; proyectiles = []; mal_t = 0
+
+    jefe = {'wx': 310.0, 'wy': 8.0, 'hp': 4, 'vivo': True, 'dir': 1}
+    enemigos = [
+        {'tipo': '\xa7', 'wx':  25.0, 'wy': 14.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx':  65.0, 'wy': 10.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx': 140.0, 'wy': 14.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx': 210.0, 'wy': 11.0, 'vivo': True},
+        {'tipo': '\xa7', 'wx': 270.0, 'wy':  7.0, 'vivo': True},
+    ]
+    armas = [
+        {'wx': 30.0, 'wy': 17.0, 'recogida': False},
+        {'wx': 150.0, 'wy': 13.0, 'recogida': False},
+    ]
+
+    while True:
+        cam_x = min(cam_x + cam_vel, world_w - ANCHO)
+        p.x = max(p.x, cam_x + 2)
+
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+
+        dibujar_hud(stdscr, 4, p.vidas, p.recarga, puntos, p.armado)
+        if jefe['vivo']:
+            barra = '\u2588' * jefe['hp'] + '\u2591' * (4 - jefe['hp'])
+            safestr(stdscr, 0, 40, '[KERNEL_0][{}]'.format(barra),
+                    curses.color_pair(1) | curses.A_BOLD)
+        if msg_t > 0:
+            safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
+            msg_t -= 1
+
+        abyss = ('~\u2248' * (ANCHO // 2 + 1))[:ANCHO]
+        safestr(stdscr, ALTO, 0, abyss, curses.color_pair(1))
+        safestr(stdscr, ALTO + 1, 0, '\u2593' * ANCHO, curses.color_pair(1))
+
+        rng2 = random.Random(tick // 6)
+        for _ in range(10):
+            by = rng2.randint(TECHO + 1, ALTO - 1)
+            bx = rng2.randint(0, ANCHO - 1)
+            safestr(stdscr, by, bx, rng2.choice(['0', '1', '.', ':']), curses.color_pair(8))
+
+        dibujar_fondo_estrellas(stdscr, tick, ANCHO, ALTO - 1, cam_x)
+        dibujar_plats(stdscr, plats, curses.color_pair(1), cam_x)
+
+        if tick % 2 == 0:
+            for n in nubes:
+                n['wx'] -= n['vel']
+                if n['wx'] + NUBE_W < cam_x:
+                    n['wx'] = cam_x + ANCHO + random.randint(1, 8)
+                    n['y'] = random.randint(TECHO, 8)
+        dibujar_nubes(stdscr, nubes, tick, curses.color_pair(2), cam_x)
+
+        for a in armas:
+            if not a['recogida']:
+                sax = ws(a['wx'])
+                if 0 <= sax < ANCHO:
+                    SPR.draw_sprite(stdscr._screen, 'WEAPON_F', tick % 2, sax * CELL_W, int(a['wy']) * CELL_H)
+                if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
+                    p.armado = True; a['recogida'] = True
+                    msg = '\xa1ARMA F recogida! Z=disparar'; msg_t = 50
+
+        # Fight punch hitbox
+        if p.fight_t == 12:
+            for e in enemigos:
+                if e.get('vivo', False) and abs(p.x - e['wx']) < 3 and abs(p.y - e['wy']) < 1:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    puntos += 20; msg = '\xa1PUNETAZO! +20'; msg_t = 40
+
+        vivos = []
+        for e in enemigos:
+            if not e.get('vivo', True):
+                continue
+            t = e['tipo']
+            if t == '\xa7':
+                if tick % 2 == 0:
+                    e['wx'] += 0.7 if e['wx'] < p.x else -0.7
+                sex = ws(e['wx'])
+                if 0 <= sex < ANCHO - 1:
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            elif t == '!':
+                e['wx'] += e.get('vx', -1.0)
+                sex = ws(e['wx'])
+                if sex < 0 or sex >= ANCHO:
+                    continue
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
+                if p.recarga > 0:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    msg = '\xa1ELIMINADO! +15'; msg_t = 40; puntos += 15; continue
+                else:
+                    p.vidas -= 1; p.inv = 90
+                    if p.vidas <= 0:
+                        p.x = float(ws(p.x)); p.morir()
+                        animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                    msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+            vivos.append(e)
+        enemigos[:] = vivos
+
+        # ! enemies random spawn
+        if tick % 60 == 0:
+            enemigos.append({
+                'tipo': '!',
+                'wx': float(cam_x + random.randint(5, ANCHO - 5)),
+                'wy': float(random.randint(TECHO + 2, ALTO - 3)),
+                'vx': random.choice([-1.2, 1.2]), 'vy': 0.0,
+                'vivo': True, 'timer': 0
+            })
+        for e in [x for x in enemigos if x.get('tipo') == '!' and x.get('vivo', False)]:
+            sex = ws(e['wx'])
+            if 0 <= sex < ANCHO:
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
+                p.vidas -= 1; p.inv = 80; e['vivo'] = False
+                if p.vidas <= 0:
+                    p.x = float(ws(p.x)); p.morir()
+                    animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+        enemigos[:] = [e for e in enemigos if e.get('vivo', True)]
+
+        # [KERNEL_0] boss
+        if jefe['vivo']:
+            mal_t += 1
+            jefe['wx'] += jefe['dir'] * 0.35
+            if jefe['wx'] > 320 or jefe['wx'] < 300:
+                jefe['dir'] *= -1
+            sjx = ws(jefe['wx'])
+            if -BOSS_W < sjx < ANCHO:
+                col = curses.color_pair(1) | curses.A_BOLD
+                safestr(stdscr, int(jefe['wy']),     max(0, sjx), '[KERNEL_0]', col)
+                safestr(stdscr, int(jefe['wy']) + 1, max(0, sjx), '|\xbb \xbb \xbb \xbb|', col)
+            # Spread shots every 80 ticks
+            if mal_t % 80 == 0:
+                for i in range(3):
+                    proyectiles.append({'wx': float(jefe['wx']),
+                                        'wy': float(jefe['wy']) + i * 0.5,
+                                        'vx': -1.6, 'vy': (i - 1) * 0.1})
+            if (p.recarga > 0 and p.vy > 0 and
+                    abs(p.x - jefe['wx']) < BOSS_W and abs(p.y - jefe['wy']) < 2):
+                jefe['hp'] -= 1; p.vy = FUERZA_SALTO
+                partes += explosion(ws(jefe['wx']) + 4, jefe['wy'], color=4)
+                puntos += 40
+                msg = '\xa1KERNEL_0 DA\xd1ADO! HP:{}  +40pts'.format(jefe['hp']); msg_t = 60
+                if jefe['hp'] <= 0:
+                    jefe['vivo'] = False
+                    for dx in range(-3, 4):
+                        partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'],
+                                            color=random.choice([1, 7]))
+                    msg = '\xa1KERNEL_0 DESTRUIDO!'; msg_t = 90
+
+        activos = []
+        for pr in proyectiles:
+            pr['wx'] += pr['vx']; pr['wy'] += pr['vy']
+            spx = ws(pr['wx'])
+            if 0 <= spx < ANCHO and TECHO < pr['wy'] < ALTO:
+                safestr(stdscr, int(pr['wy']), spx, '\xbb', curses.color_pair(1) | curses.A_BOLD)
+                if abs(p.x - pr['wx']) < 2 and abs(p.y - pr['wy']) < 2 and p.inv == 0:
+                    if p.recarga == 0:
+                        p.vidas -= 1; p.inv = 80
+                        if p.vidas <= 0:
+                            p.x = float(ws(p.x)); p.morir()
+                            animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                        msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+                    continue
+                activos.append(pr)
+        proyectiles[:] = activos
+
+        live_reg = [e for e in enemigos if e.get('vivo') and e['tipo'] == '\xa7']
+        if not jefe['vivo'] and not live_reg:
+            for _ in range(20):
+                stdscr.clear()
+                safestr(stdscr, ALTO // 2, ANCHO // 2 - 12,
+                        '>> CARGANDO NIVEL 5... <<',
+                        curses.color_pair(4) | curses.A_BOLD)
+                for pt in partes:
+                    pt.update()
+                    pt.draw(stdscr)
+                stdscr.refresh(); time.sleep(0.05)
+            return 'nivel_sig'
+
+        balas_vivas = []
+        for b in balas:
+            b['wx'] += b['vx']; b['vida'] -= 1
+            bsx = ws(b['wx'])
+            if b['vida'] <= 0:
+                if 0 <= bsx < ANCHO:
+                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
+                continue
+            if bsx < 0 or bsx >= ANCHO:
+                continue
+            hit = False
+            for e in [x for x in enemigos if x.get('vivo') and x['tipo'] == '\xa7']:
+                if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
+                    partes += explosion(bsx, b['wy']); e['vivo'] = False
+                    puntos += 15; msg = '\xa1ELIMINADO! +15'; msg_t = 40; hit = True; break
+            if not hit and jefe['vivo']:
+                if abs(b['wx'] - jefe['wx']) < BOSS_W and abs(b['wy'] - jefe['wy']) < 3:
+                    jefe['hp'] -= 1; partes += explosion(bsx, b['wy'], color=4)
+                    puntos += 40; msg = '\xa1KERNEL_0 DA\xd1ADO! HP:{}'.format(jefe['hp']); msg_t = 60
+                    if jefe['hp'] <= 0:
+                        jefe['vivo'] = False
+                        for dx in range(-3, 4):
+                            partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'],
+                                                color=random.choice([1, 7]))
+                        msg = '\xa1KERNEL_0 DESTRUIDO!'; msg_t = 90
+                    hit = True
+            if not hit:
+                for (x1, x2, py) in plats:
+                    if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
+                        partes += explosion(bsx, b['wy']); hit = True; break
+            if not hit:
+                SPR.draw_sprite(stdscr._screen, 'BULLET', tick % 2, bsx * CELL_W, int(b['wy']) * CELL_H)
+                balas_vivas.append(b)
+        balas[:] = balas_vivas
+
+        partes = [pt for pt in partes if pt.update()]
+        for pt in partes:
+            pt.draw(stdscr)
+
+        if aterr > 0:
+            aterr -= 1; p_state = 'land'; p_frame = 0
+        elif p.fight_t > 0:
+            p_state = 'fight'; p_frame = (15 - p.fight_t) // 5
+        elif not p.suelo:
+            p_state = 'jump' if p.vy < 0 else 'fall'; p_frame = 0
+        elif p.corriendo:
+            p_state = 'run'; p_frame = (tick // 3) % 4
+        else:
+            p_state = 'walk'; p_frame = (tick // 5) % 4
+        color_override = (255, 60, 60) if p.recarga > 0 else None
+        if p.inv > 0 and tick % 4 < 2:
+            color_override = (255, 80, 80)
+        iy = int(round(p.y))
+        px_pixel = ws(p.x) * CELL_W
+        py_pixel = (iy - 1) * CELL_H
+        SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
+
+        if p.recarga > 0 and tick % 2 == 0:
+            safestr(stdscr, iy, ws(p.x) + random.choice([-1, 1]),
+                    random.choice(['*', '\xb0', '+']), curses.color_pair(1))
+
+        stdscr.refresh()
+
+        p.corriendo = False
+        key = stdscr.getch()
+        keys_pg = pygame.key.get_pressed()
+        if key == curses.KEY_RIGHT:
+            p.dir = 1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5: p.corriendo = True
+            p.x = min(p.x + vel, float(world_w - 1))
+        elif key == curses.KEY_LEFT:
+            p.dir = -1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5: p.corriendo = True
+            p.x = max(p.x - vel, cam_x + 2.0)
+        elif key == ord(' ') and p.suelo:
+            p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
+            partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
+                                  random.uniform(-0.4, 0.4), 0.1, 6, 4) for _ in range(4)]
+        elif key == ord('z'):
+            b = p.disparar()
+            if b: balas.append(b)
+        elif key == ord('x') and p.fight_t == 0:
+            p.fight_t = 15
+        elif key == ord('q'):
+            return 'quit'
+
+        prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
+        if not p.suelo:
+            p.x = max(cam_x + 2.0, min(float(world_w - 1), p.x + p.vx))
+        p.suelo = False
+
+        if p.y < TECHO:
+            p.y, p.vy = float(TECHO), 0.0
+        if p.y > ALTO:
+            p.vidas -= 1
+            if p.vidas <= 0:
+                p.x = float(ws(p.x)); p.morir()
+                animacion_muerte(stdscr, p, ALTO); return 'game_over'
+            p.x = cam_x + 3.0; p.y, p.vy, p.vx, p.suelo = 18.0, 0.0, 0.0, True
+            partes += explosion(ws(p.x), ALTO, color=7)
+            msg = '\xa1CA\xcfSTE AL ABISMO! {}♥'.format(p.vidas); msg_t = 50
+        elif p.vy >= 0:
+            pc_y = plat_col(prev_y, p.y, p.x, plats)
+            if pc_y is not None:
+                aterr = 4; partes += polvo_aterrizaje(ws(p.x), pc_y)
+                p.y, p.vy, p.vx, p.suelo = pc_y, 0.0, 0.0, True
+
+        if en_nube(p.x, p.y, nubes):
+            p.recarga = RECARGA_MAX
+        elif p.recarga > 0:
+            p.recarga -= 1
+        if p.inv > 0: p.inv -= 1
+        if p.disparo_t > 0: p.disparo_t -= 1
+        if p.fight_t > 0: p.fight_t -= 1
+
+        tick += 1
+        time.sleep(FPS)
+
+# ─────────────────────────────────────────────────
+#  NIVEL 5 — Kernel del Caos (final)
+# ─────────────────────────────────────────────────
+def nivel5(stdscr):
+    curses.set_bg_color(90, 0, 0)
+    SUELO_ALTO = ALTO
+    world_w = 400
+    cam_vel = 0.7
+    cam_x = 0.0
+
+    def ws(wx): return int(wx - cam_x)
+
+    plats = [
+        (5, 10, 18), (18, 23, 14), (34, 39, 10), (52, 57, 7),
+        (68, 73, 14), (84, 89, 18), (100, 105, 11), (116, 121, 7),
+        (132, 137, 14), (148, 153, 10), (164, 169, 7), (180, 185, 14),
+        (196, 201, 18), (212, 217, 11), (228, 233, 7), (244, 249, 14),
+        (260, 265, 10), (276, 281, 7), (292, 297, 14), (308, 313, 18),
+        (324, 329, 11), (340, 345, 7), (356, 361, 14), (372, 377, 10),
+    ]
+    nubes = gen_nubes(10, 4)
+    p = Jugador(3, 18); p.suelo = True
+    partes = []
+    msg = ''; msg_t = 0; aterr = 0; tick = 0; puntos = 0
+    balas = []; proyectiles = []; mal_t = 0
+
+    jefe = {'wx': 360.0, 'wy': 7.0, 'hp': 5, 'vivo': True, 'dir': 1}
+    enemigos = [
+        {'tipo': '\xa7', 'wx':  22.0, 'wy': 14.0, 'vivo': True},
+        {'tipo': '~',    'wx':  55.0, 'wy': 10.0, 'vivo': True, 'hp': 2},
+        {'tipo': '\xa7', 'wx':  90.0, 'wy': 11.0, 'vivo': True},
+        {'tipo': '~',    'wx': 130.0, 'wy':  7.0, 'vivo': True, 'hp': 2},
+        {'tipo': '\xa7', 'wx': 175.0, 'wy': 14.0, 'vivo': True},
+        {'tipo': '~',    'wx': 215.0, 'wy': 10.0, 'vivo': True, 'hp': 2},
+        {'tipo': '\xa7', 'wx': 260.0, 'wy': 11.0, 'vivo': True},
+        {'tipo': '~',    'wx': 305.0, 'wy':  7.0, 'vivo': True, 'hp': 2},
+    ]
+    armas = [
+        {'wx':  30.0, 'wy': 17.0, 'recogida': False},
+        {'wx': 160.0, 'wy': 13.0, 'recogida': False},
+        {'wx': 300.0, 'wy': 10.0, 'recogida': False},
+    ]
+
+    while True:
+        cam_x = min(cam_x + cam_vel, world_w - ANCHO)
+        p.x = max(p.x, cam_x + 2)
+
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+
+        dibujar_hud(stdscr, 5, p.vidas, p.recarga, puntos, p.armado)
+        if jefe['vivo']:
+            barra = '\u2588' * jefe['hp'] + '\u2591' * (5 - jefe['hp'])
+            safestr(stdscr, 0, 38, '\xa7KERNEL\xa7[{}]'.format(barra),
+                    curses.color_pair(1) | curses.A_BOLD)
+        if msg_t > 0:
+            safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
+            msg_t -= 1
+
+        abyss = ('~\u2248' * (ANCHO // 2 + 1))[:ANCHO]
+        safestr(stdscr, ALTO, 0, abyss, curses.color_pair(1))
+        safestr(stdscr, ALTO + 1, 0, '\u2593' * ANCHO, curses.color_pair(1))
+
+        rng2 = random.Random(tick // 4)
+        for _ in range(12):
+            by = rng2.randint(TECHO + 1, ALTO - 1)
+            bx = rng2.randint(0, ANCHO - 1)
+            safestr(stdscr, by, bx, rng2.choice(['0', '1', '\xa7', ':']), curses.color_pair(1))
+
+        dibujar_fondo_estrellas(stdscr, tick, ANCHO, ALTO - 1, cam_x)
+        dibujar_plats(stdscr, plats, curses.color_pair(7), cam_x)
+
+        if tick % 2 == 0:
+            for n in nubes:
+                n['wx'] -= n['vel']
+                if n['wx'] + NUBE_W < cam_x:
+                    n['wx'] = cam_x + ANCHO + random.randint(1, 6)
+                    n['y'] = random.randint(TECHO, 8)
+        dibujar_nubes(stdscr, nubes, tick, curses.color_pair(1), cam_x)
+
+        for a in armas:
+            if not a['recogida']:
+                sax = ws(a['wx'])
+                if 0 <= sax < ANCHO:
+                    SPR.draw_sprite(stdscr._screen, 'WEAPON_F', tick % 2, sax * CELL_W, int(a['wy']) * CELL_H)
+                if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
+                    p.armado = True; a['recogida'] = True
+                    msg = '\xa1ARMA F recogida! Z=disparar'; msg_t = 50
+
+        # Fight punch hitbox
+        if p.fight_t == 12:
+            for e in enemigos:
+                if e.get('vivo', False) and abs(p.x - e['wx']) < 3 and abs(p.y - e['wy']) < 1:
+                    e['vivo'] = False
+                    partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    puntos += 20; msg = '\xa1PUNETAZO! +20'; msg_t = 40
+
+        vivos = []
+        for e in enemigos:
+            if not e.get('vivo', True):
+                continue
+            t = e['tipo']
+            if t == '\xa7':
+                if tick % 2 == 0:
+                    e['wx'] += 0.8 if e['wx'] < p.x else -0.8
+                sex = ws(e['wx'])
+                if 0 <= sex < ANCHO - 1:
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            elif t == '~':
+                # Glitch: random movement
+                if tick % 3 == 0:
+                    e['wx'] += random.uniform(-1.0, 1.0)
+                    e['wy'] += random.uniform(-0.3, 0.3)
+                    e['wy'] = max(TECHO + 1.0, min(float(ALTO - 2), e['wy']))
+                sex = ws(e['wx'])
+                if 0 <= sex < ANCHO - 1:
+                    ch = '~' if tick % 4 < 2 else '\u2248'
+                    safestr(stdscr, int(e['wy']), sex, ch,
+                            curses.color_pair(7) | curses.A_BOLD)
+            elif t == '!':
+                e['wx'] += e.get('vx', -1.3)
+                sex = ws(e['wx'])
+                if sex < 0 or sex >= ANCHO:
+                    continue
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
+                if p.recarga > 0:
+                    if t == '~':
+                        e['hp'] = e.get('hp', 1) - 1
+                        if e['hp'] <= 0:
+                            e['vivo'] = False
+                        partes += explosion(ws(e['wx']), e['wy'], color=7)
+                    else:
+                        e['vivo'] = False
+                        partes += explosion(ws(e['wx']), e['wy'], color=4)
+                    puntos += 20; msg = '\xa1ELIMINADO! +20'; msg_t = 40
+                    if not e.get('vivo', True):
+                        continue
+                else:
+                    p.vidas -= 1; p.inv = 90
+                    if p.vidas <= 0:
+                        p.x = float(ws(p.x)); p.morir()
+                        animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                    msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+            vivos.append(e)
+        enemigos[:] = vivos
+
+        # ! random spawn
+        if tick % 50 == 0:
+            enemigos.append({
+                'tipo': '!',
+                'wx': float(cam_x + random.randint(5, ANCHO - 5)),
+                'wy': float(random.randint(TECHO + 2, ALTO - 3)),
+                'vx': random.choice([-1.4, 1.4]), 'vy': 0.0,
+                'vivo': True, 'timer': 0
+            })
+        for e in [x for x in enemigos if x.get('tipo') == '!' and x.get('vivo', False)]:
+            sex = ws(e['wx'])
+            if 0 <= sex < ANCHO:
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
+            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
+                p.vidas -= 1; p.inv = 80; e['vivo'] = False
+                if p.vidas <= 0:
+                    p.x = float(ws(p.x)); p.morir()
+                    animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+        enemigos[:] = [e for e in enemigos if e.get('vivo', True)]
+
+        # §KERNEL§ boss (final)
+        if jefe['vivo']:
+            mal_t += 1
+            jefe['wx'] += jefe['dir'] * 0.5
+            if jefe['wx'] > 370 or jefe['wx'] < 348:
+                jefe['dir'] *= -1
+            sjx = ws(jefe['wx'])
+            if -14 < sjx < ANCHO:
+                blink = jefe['hp'] <= 2 and tick % 3 < 2
+                col = curses.color_pair(7) | curses.A_BOLD if blink else curses.color_pair(1) | curses.A_BOLD
+                safestr(stdscr, int(jefe['wy']),     max(0, sjx), '\xa7KERNEL\xa7', col)
+                safestr(stdscr, int(jefe['wy']) + 1, max(0, sjx), '|\xbb \xbb \xbb \xbb|', col)
+                safestr(stdscr, int(jefe['wy']) + 2, max(0, sjx), '|       |', col)
+            # Triple spread every 60 ticks
+            if mal_t % 60 == 0:
+                for i in range(3):
+                    proyectiles.append({'wx': float(jefe['wx']),
+                                        'wy': float(jefe['wy']) + i * 0.5,
+                                        'vx': -1.8, 'vy': (i - 1) * 0.15})
+            if (p.recarga > 0 and p.vy > 0 and
+                    abs(p.x - jefe['wx']) < 8 and abs(p.y - jefe['wy']) < 3):
+                jefe['hp'] -= 1; p.vy = FUERZA_SALTO
+                partes += explosion(ws(jefe['wx']) + 4, jefe['wy'], color=4)
+                puntos += 50
+                msg = '\xa1\xa7KERNEL\xa7 DA\xd1ADO! HP:{}  +50pts'.format(jefe['hp']); msg_t = 60
+                if jefe['hp'] <= 0:
+                    jefe['vivo'] = False
+                    for dx in range(-5, 6):
+                        partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'],
+                                            color=random.choice([1, 4, 6, 7]))
+                    msg = '\xa1\xa7KERNEL\xa7 DESTRUIDO! VICTORIA!'; msg_t = 120
+
+        activos = []
+        for pr in proyectiles:
+            pr['wx'] += pr['vx']; pr['wy'] += pr['vy']
+            spx = ws(pr['wx'])
+            if 0 <= spx < ANCHO and TECHO < pr['wy'] < ALTO:
+                safestr(stdscr, int(pr['wy']), spx, '\xbb', curses.color_pair(1) | curses.A_BOLD)
+                if abs(p.x - pr['wx']) < 2 and abs(p.y - pr['wy']) < 2 and p.inv == 0:
+                    if p.recarga == 0:
+                        p.vidas -= 1; p.inv = 80
+                        if p.vidas <= 0:
+                            p.x = float(ws(p.x)); p.morir()
+                            animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                        msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
+                    continue
+                activos.append(pr)
+        proyectiles[:] = activos
+
+        # Victory when boss defeated
+        live_reg = [e for e in enemigos if e.get('vivo') and e['tipo'] in ('\xa7', '~')]
+        if not jefe['vivo'] and not live_reg:
+            for _ in range(30):
+                stdscr.clear()
+                safestr(stdscr, ALTO // 2, ANCHO // 2 - 10,
+                        '\xa1\xa1VICTORIA!!',
+                        curses.color_pair(4) | curses.A_BOLD)
+                for pt in partes:
+                    pt.update()
+                    pt.draw(stdscr)
+                stdscr.refresh(); time.sleep(0.05)
+            return 'victoria'
+
+        balas_vivas = []
+        for b in balas:
+            b['wx'] += b['vx']; b['vida'] -= 1
+            bsx = ws(b['wx'])
+            if b['vida'] <= 0:
+                if 0 <= bsx < ANCHO:
+                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
+                continue
+            if bsx < 0 or bsx >= ANCHO:
+                continue
+            hit = False
+            for e in [x for x in enemigos if x.get('vivo') and x['tipo'] in ('\xa7', '~')]:
+                if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
+                    partes += explosion(bsx, b['wy'])
+                    if e['tipo'] == '~':
+                        e['hp'] = e.get('hp', 1) - 1
+                        if e['hp'] <= 0:
+                            e['vivo'] = False
+                    else:
+                        e['vivo'] = False
+                    puntos += 20; msg = '\xa1ELIMINADO! +20'; msg_t = 40; hit = True; break
+            if not hit and jefe['vivo']:
+                if abs(b['wx'] - jefe['wx']) < 8 and abs(b['wy'] - jefe['wy']) < 3:
+                    jefe['hp'] -= 1; partes += explosion(bsx, b['wy'], color=4)
+                    puntos += 50; msg = '\xa1\xa7KERNEL\xa7 DA\xd1ADO! HP:{}'.format(jefe['hp']); msg_t = 60
+                    if jefe['hp'] <= 0:
+                        jefe['vivo'] = False
+                        for dx in range(-5, 6):
+                            partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'],
+                                                color=random.choice([1, 4, 6, 7]))
+                        msg = '\xa1VICTORIA!'; msg_t = 120
+                    hit = True
+            if not hit:
+                for (x1, x2, py) in plats:
+                    if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
+                        partes += explosion(bsx, b['wy']); hit = True; break
+            if not hit:
+                SPR.draw_sprite(stdscr._screen, 'BULLET', tick % 2, bsx * CELL_W, int(b['wy']) * CELL_H)
+                balas_vivas.append(b)
+        balas[:] = balas_vivas
+
+        partes = [pt for pt in partes if pt.update()]
+        for pt in partes:
+            pt.draw(stdscr)
+
+        if aterr > 0:
+            aterr -= 1; p_state = 'land'; p_frame = 0
+        elif p.fight_t > 0:
+            p_state = 'fight'; p_frame = (15 - p.fight_t) // 5
+        elif not p.suelo:
+            p_state = 'jump' if p.vy < 0 else 'fall'; p_frame = 0
+        elif p.corriendo:
+            p_state = 'run'; p_frame = (tick // 3) % 4
+        else:
+            p_state = 'walk'; p_frame = (tick // 5) % 4
+        color_override = (255, 60, 60) if p.recarga > 0 else None
+        if p.inv > 0 and tick % 4 < 2:
+            color_override = (255, 80, 80)
+        iy = int(round(p.y))
+        px_pixel = ws(p.x) * CELL_W
+        py_pixel = (iy - 1) * CELL_H
+        SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
+
+        if p.recarga > 0 and tick % 2 == 0:
+            safestr(stdscr, iy, ws(p.x) + random.choice([-1, 1]),
+                    random.choice(['*', '\xb0', '+']), curses.color_pair(1))
+
+        stdscr.refresh()
+
+        p.corriendo = False
+        key = stdscr.getch()
+        keys_pg = pygame.key.get_pressed()
+        if key == curses.KEY_RIGHT:
+            p.dir = 1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5: p.corriendo = True
+            p.x = min(p.x + vel, float(world_w - 1))
+        elif key == curses.KEY_LEFT:
+            p.dir = -1
+            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
+            if vel > 1.5: p.corriendo = True
+            p.x = max(p.x - vel, cam_x + 2.0)
+        elif key == ord(' ') and p.suelo:
+            p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
+            partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
+                                  random.uniform(-0.4, 0.4), 0.1, 6, 4) for _ in range(4)]
+        elif key == ord('z'):
+            b = p.disparar()
+            if b: balas.append(b)
+        elif key == ord('x') and p.fight_t == 0:
+            p.fight_t = 15
+        elif key == ord('q'):
+            return 'quit'
+
+        prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
+        if not p.suelo:
+            p.x = max(cam_x + 2.0, min(float(world_w - 1), p.x + p.vx))
+        p.suelo = False
+
+        if p.y < TECHO:
+            p.y, p.vy = float(TECHO), 0.0
+        if p.y > ALTO:
+            p.vidas -= 1
+            if p.vidas <= 0:
+                p.x = float(ws(p.x)); p.morir()
+                animacion_muerte(stdscr, p, ALTO); return 'game_over'
+            p.x = cam_x + 3.0; p.y, p.vy, p.vx, p.suelo = 18.0, 0.0, 0.0, True
+            partes += explosion(ws(p.x), ALTO, color=7)
+            msg = '\xa1CA\xcfSTE AL ABISMO! {}♥'.format(p.vidas); msg_t = 50
+        elif p.vy >= 0:
+            pc_y = plat_col(prev_y, p.y, p.x, plats)
+            if pc_y is not None:
+                aterr = 4; partes += polvo_aterrizaje(ws(p.x), pc_y)
+                p.y, p.vy, p.vx, p.suelo = pc_y, 0.0, 0.0, True
+
+        if en_nube(p.x, p.y, nubes):
+            p.recarga = RECARGA_MAX
+        elif p.recarga > 0:
+            p.recarga -= 1
+        if p.inv > 0: p.inv -= 1
+        if p.disparo_t > 0: p.disparo_t -= 1
+        if p.fight_t > 0: p.fight_t -= 1
 
         tick += 1
         time.sleep(FPS)
@@ -1180,21 +2245,21 @@ def main(stdscr):
 
     resultado = nivel1(stdscr)
 
-    if resultado == 'nivel2':
-        pantalla(stdscr, [
-            '  \xa1\xa1 [BUFFER] DESTRUIDO !!  ',
-            '',
-            ' >> Entrando al N\xdaCLEO CORRUPTO <<',
-            '',
-            '  \xa7MALWARE\xa7 te espera...',
-            '',
-            '  RECUERDA: toca una NUBE \u2192 modo rojo',
-            '  En modo ROJO puedes golpear al jefe',
-            '  O usa Z para disparar con el ARMA F',
-            '',
-            '  \u2014 Presiona cualquier tecla \u2014',
-        ], color=6)
+    if resultado == 'nivel_sig':
+        pantalla_transicion(stdscr, 2, '>> NUCLEO CORRUPTO <<')
         resultado = nivel2(stdscr)
+
+    if resultado == 'nivel_sig':
+        pantalla_transicion(stdscr, 3, '>> FIREWALL INFERNAL <<')
+        resultado = nivel3(stdscr)
+
+    if resultado == 'nivel_sig':
+        pantalla_transicion(stdscr, 4, '>> RAM CORRUPTA <<')
+        resultado = nivel4(stdscr)
+
+    if resultado == 'nivel_sig':
+        pantalla_transicion(stdscr, 5, '>> KERNEL DEL CAOS <<')
+        resultado = nivel5(stdscr)
 
     musica.detener()
 

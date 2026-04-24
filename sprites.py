@@ -21,10 +21,12 @@ SPRITE_COLORS = {
     'D': ( 60,  60,  80),   # dark gray
     'B': ( 20,  20,  20),   # black
     'O': (255, 140,  40),   # orange
+    'S': (220, 180, 120),   # skin
 }
 
 CELL_W = 12
 CELL_H = 20
+PLAYER_H = 40
 SCALE  = 2   # each logical pixel → 2×2 physical pixels
 
 SPRITES_AVAILABLE = True
@@ -35,95 +37,319 @@ SPRITES_AVAILABLE = True
 # ─────────────────────────────────────────────────
 SPRITE_DATA = {
 
-    # ── Player walk cycle ──────────────────────────────────────────────
-    # Cyan body, white face/skin, black shoes, yellow belt
+    # ── Player walk cycle (20 rows = 40px tall humanoid) ──────────────
     'PLAYER_WALK': [
-        # Frame 0: arms out, left foot forward
-        ['..CC..',
+        # Frame 0: neutral stance
+        ['..WW..',   # 0  hair top
+         '.WWWW.',   # 1  hair
+         '.SSSS.',   # 2  face
+         '.S..S.',   # 3  eyes
+         '.SSSS.',   # 4  chin
+         '.CCCC.',   # 5  neck
+         'CCCCCC',   # 6  shoulders
+         'WCCC.W',   # 7  fists at sides
+         '.CCCC.',   # 8  torso
+         '.YYYY.',   # 9  belt
+         '.CCCC.',   # 10 hips
+         '.C..C.',   # 11 upper legs
+         '.C..C.',   # 12
+         '.C..C.',   # 13
+         '.C..C.',   # 14
+         '.C..C.',   # 15
+         '.C..C.',   # 16 ankles
+         '.B..B.',   # 17 boot top
+         '.B..B.',   # 18 boot
+         'BB..BB'],  # 19 boot sole
+        # Frame 1: left foot forward, right arm forward
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
          '.CCCC.',
-         '.WWCC.',
+         'CCCCCC',
+         '.CCCWW',   # right arm extends
          '.CCCC.',
-         'WCCCWW',
+         '.YYYY.',
          '.CCCC.',
-         '.YCC..',
+         'BC....',   # left leg strides forward
+         'BC..C.',
          '.C..C.',
+         '.C..CB',   # right leg bends back
+         '.C..CB',
+         '.C..B.',
+         'BB..B.',
+         '....B.',
+         '....BB'],
+        # Frame 2: feet crossing
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
+         '.CCCC.',
+         'CCCCCC',
+         'WCCC.W',
+         '.CCCC.',
+         '.YYYY.',
+         '.CCCC.',
+         '.CC.C.',
+         '.CC.C.',
+         '.CC.C.',
+         '.C.CC.',
+         '.C.CC.',
+         '.C.CC.',
          '.B..B.',
-         '......'],
-        # Frame 1: arms slightly raised, right foot forward
-        ['..CC..',
-         '.CCCC.',
-         '.WWCC.',
-         '.CCCC.',
-         'CCCCWW',
-         '.CCCC.',
-         '.YCC..',
-         '..CC..',
          '.B..B.',
-         '......'],
-        # Frame 2: arms down, neutral
-        ['..CC..',
+         'BB..BB'],
+        # Frame 3: right foot forward, left arm forward
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
          '.CCCC.',
-         '.WWCC.',
+         'CCCCCC',
+         'WWCCC.',   # left arm extends
          '.CCCC.',
-         '.CCCW.',
-         'WCCCC.',
-         '.YCC..',
+         '.YYYY.',
+         '.CCCC.',
+         '....CB',   # right leg strides forward
+         '.C..CB',
          '.C..C.',
-         '.B..B.',
-         '......'],
-        # Frame 3: arms out other side, left foot back
-        ['..CC..',
-         '.CCCC.',
-         '.WWCC.',
-         '.CCCC.',
-         'WWCCC.',
-         '.CCCC.',
-         '.YCC..',
-         '..CC..',
-         '.B..B.',
-         '......'],
+         'BC..C.',   # left leg bends back
+         'BC..C.',
+         'B...C.',
+         '.B..BB',
+         '.B....',
+         'BB....'],
     ],
 
     # ── Player jump (arms up) ──────────────────────────────────────────
     'PLAYER_JUMP': [
-        ['..CC..',
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
          '.CCCC.',
-         '.WWCC.',
-         'WCCCWW',
+         'CCCCCC',
+         'WCCCCW',   # arms raised
+         'WCCCCY',
+         '.YYYY.',
          '.CCCC.',
-         '.CCCC.',
-         '.YCC..',
-         '.CC...',
-         '..CC..',
-         '......'],
+         '.CC.C.',   # legs tucked
+         '.CCC..',
+         '..CCC.',
+         '.C.CC.',
+         '.C..C.',
+         '.B..B.',
+         '.B..B.',
+         '..BB..',   # feet together mid-air
+         '..BB..'],
     ],
 
-    # ── Player fall (arms down) ────────────────────────────────────────
+    # ── Player fall (arms out wide) ────────────────────────────────────
     'PLAYER_FALL': [
-        ['..CC..',
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
          '.CCCC.',
-         '.WWCC.',
+         'CCCCCC',
          '.CCCC.',
+         'WCCCWW',   # arms wide
+         '.YYYY.',
          '.CCCC.',
-         'WCCCWW',
-         '.YCC..',
-         '...CC.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '..CC..',   # legs splayed
          '..CC..',
-         '......'],
+         'B....B',
+         'B....B',
+         'B....B',
+         'BB..BB'],
     ],
 
     # ── Player land (crouched) ─────────────────────────────────────────
     'PLAYER_LAND': [
         ['......',
-         '..CC..',
+         '..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
          '.CCCC.',
-         '.WWCC.',
-         'WCCCWW',
+         'CCCCCC',
+         'WCCCWW',   # arms wide for balance
+         '.YYYY.',
          '.CCCC.',
-         '.YCCYY',
-         '.BBBB.',
+         '.CCCC.',
+         'CC..CC',   # legs crouched wide
+         'CC..CC',
+         'BB..BB',   # boots on ground
+         'BB..BB',
+         '......',
+         '......',
+         '......',
          '......',
          '......'],
+    ],
+
+    # ── Player run (4 frames, lean forward) ───────────────────────────
+    'PLAYER_RUN': [
+        # Frame 0: lean, left stride
+        ['.WW...',
+         'WWWW..',
+         'SSSS..',
+         'S..S..',
+         'SSSS..',
+         '.CCCC.',
+         '.CCCCC',
+         '.CCCCW',   # right arm back
+         'WCCCC.',   # left arm forward
+         '.YYYY.',
+         '.CCCC.',
+         'BC....',
+         'BC..C.',
+         '.C..C.',
+         '.C..CB',
+         '.C..CB',
+         '.C..B.',
+         'BB..B.',
+         '....B.',
+         '....BB'],
+        # Frame 1: lean, crossing
+        ['.WW...',
+         'WWWW..',
+         'SSSS..',
+         'S..S..',
+         'SSSS..',
+         '.CCCC.',
+         '.CCCCC',
+         'WCCCC.',
+         '.CCCCW',
+         '.YYYY.',
+         '.CCCC.',
+         '.CC.C.',
+         '.CC.C.',
+         '.CCCC.',
+         '.C.CC.',
+         '.C.CC.',
+         '.C.CC.',
+         '.B..B.',
+         '.B..B.',
+         'BB..BB'],
+        # Frame 2: lean, right stride
+        ['.WW...',
+         'WWWW..',
+         'SSSS..',
+         'S..S..',
+         'SSSS..',
+         '.CCCC.',
+         '.CCCCC',
+         'WCCCCC',
+         '.CCCCW',
+         '.YYYY.',
+         '.CCCC.',
+         '....CB',
+         '.C..CB',
+         '.C..C.',
+         'BC..C.',
+         'BC..C.',
+         'B...C.',
+         '.B..BB',
+         '.B....',
+         'BB....'],
+        # Frame 3: lean, crossing other way
+        ['.WW...',
+         'WWWW..',
+         'SSSS..',
+         'S..S..',
+         'SSSS..',
+         '.CCCC.',
+         '.CCCCC',
+         '.CCCCW',
+         'WCCCC.',
+         '.YYYY.',
+         '.CCCC.',
+         '.C.CC.',
+         '.C.CC.',
+         '.CCCC.',
+         '.CC.C.',
+         '.CC.C.',
+         '.CC.C.',
+         '.B..B.',
+         '.B..B.',
+         'BB..BB'],
+    ],
+
+    # ── Player fight (3 frames: windup, punch, recoil) ─────────────────
+    'PLAYER_FIGHT': [
+        # Frame 0: wind-up, fists raised
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
+         '.CCCC.',
+         'CCCCCC',
+         'WWCCCW',   # both fists raised
+         '.CCCC.',
+         '.YYYY.',
+         '.CCCC.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.B..B.',
+         '.B..B.',
+         'BB..BB'],
+        # Frame 1: right arm fully extended (punch!)
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
+         '.CCCC.',
+         'CCCCCC',
+         '.CCCRR',   # red fist extends right
+         '.CCCC.',
+         '.YYYY.',
+         '.CCCC.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.B..B.',
+         '.B..B.',
+         'BB..BB'],
+        # Frame 2: recoil
+        ['..WW..',
+         '.WWWW.',
+         '.SSSS.',
+         '.S..S.',
+         '.SSSS.',
+         '.CCCC.',
+         'CCCCCC',
+         '.CCCWR',   # arm pulling back
+         '.CCCC.',
+         '.YYYY.',
+         '.CCCC.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.C..C.',
+         '.B..B.',
+         '.B..B.',
+         'BB..BB'],
     ],
 
     # ── Enemy zombie: % shape, greenish, menacing ──────────────────────
@@ -317,8 +543,9 @@ SPRITE_DATA = {
 # ─────────────────────────────────────────────────
 
 def _render_frame(rows):
-    """Render a 6×10 pixel grid to a 12×20 Surface (2× nearest-neighbor)."""
-    surf = pygame.Surface((CELL_W, CELL_H), pygame.SRCALPHA)
+    """Render a 6×N pixel grid to a 12×(N*2) Surface (2× nearest-neighbor)."""
+    h = len(rows) * SCALE
+    surf = pygame.Surface((CELL_W, h), pygame.SRCALPHA)
     surf.fill((0, 0, 0, 0))
 
     for row_idx, row_str in enumerate(rows):
@@ -369,16 +596,18 @@ def draw_sprite(surface, name, frame, px, py):
 
 
 def draw_player(surface, state, frame, px, py, color_override=None):
-    """Draw player with state: 'walk','jump','fall','land'.
+    """Draw player with state: 'walk','run','fight','jump','fall','land'.
 
     color_override: if provided, recolour cyan pixels with this RGB tuple
     (used for red-damage flash etc.).
     """
     _STATE_MAP = {
-        'walk': 'PLAYER_WALK',
-        'jump': 'PLAYER_JUMP',
-        'fall': 'PLAYER_FALL',
-        'land': 'PLAYER_LAND',
+        'walk':  'PLAYER_WALK',
+        'run':   'PLAYER_RUN',
+        'fight': 'PLAYER_FIGHT',
+        'jump':  'PLAYER_JUMP',
+        'fall':  'PLAYER_FALL',
+        'land':  'PLAYER_LAND',
     }
     name = _STATE_MAP.get(state, 'PLAYER_WALK')
     surf = get_sprite(name, frame)

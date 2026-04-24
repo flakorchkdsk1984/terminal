@@ -35,7 +35,11 @@ PALETTE = {
     8: ( 60,  60,  80),   # DARK — sombras/fondo
 }
 
-BG_COLOR = (10, 10, 14)
+_BG_COLOR = (16, 16, 22)
+
+def set_bg_color(r, g, b):
+    global _BG_COLOR
+    _BG_COLOR = (r, g, b)
 
 # ─────────────────────────────────────────────────
 #  Curses-compatible constants (module-level)
@@ -96,6 +100,7 @@ KEY_MAP = {
     pygame.K_SPACE:  ord(' '),
     pygame.K_q:      ord('q'),
     pygame.K_z:      ord('z'),
+    pygame.K_x:      ord('x'),
     pygame.K_RETURN: ord('\n'),
     pygame.K_ESCAPE: 27,
 }
@@ -149,7 +154,7 @@ class Screen:
 
             # Dark background cell
             bg_rect = pygame.Rect(px, py, CELL_W, CELL_H)
-            pygame.draw.rect(self._screen, (16, 16, 22), bg_rect)
+            pygame.draw.rect(self._screen, _BG_COLOR, bg_rect)
 
             # Character
             if ch != ' ':
@@ -165,7 +170,7 @@ class Screen:
 
     # ------------------------------------------------------------------
     def clear(self):
-        self._screen.fill(BG_COLOR)
+        self._screen.fill(_BG_COLOR)
 
     # ------------------------------------------------------------------
     def refresh(self):
