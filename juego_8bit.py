@@ -477,7 +477,7 @@ def nivel1(stdscr):
             if not a['recogida']:
                 sax = ws(a['wx'])
                 if 0 <= sax < ANCHO:
-                    SPR.draw_sprite(stdscr._screen, 'WEAPON_F', tick % 2, sax * CELL_W, int(a['wy'] - 1) * CELL_H)
+                    SPR.draw_sprite(stdscr._screen, 'WEAPON_F', tick % 2, sax * CELL_W, int(a['wy']) * CELL_H)
                 if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
                     p.armado = True
                     a['recogida'] = True
@@ -516,7 +516,7 @@ def nivel1(stdscr):
             if 0 <= sex < ANCHO:
                 sp_name = {'%': 'ENEMY_ZOMBIE', '#': 'ENEMY_BLOCK', '\xa7': 'ENEMY_CHASER', '!': 'ENEMY_BANG'}.get(t, None)
                 if sp_name:
-                    SPR.draw_sprite(stdscr._screen, sp_name, tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
+                    SPR.draw_sprite(stdscr._screen, sp_name, tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
                 else:
                     safestr(stdscr, int(e['wy']), sex, ch, curses.color_pair(7) | curses.A_BOLD)
 
@@ -664,7 +664,7 @@ def nivel1(stdscr):
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = (iy - 1) * CELL_H
+        py_pixel = iy * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         # Aura de recarga activa
@@ -822,7 +822,7 @@ def nivel2(stdscr):
             if not a['recogida']:
                 sax = ws(a['wx'])
                 if 0 <= sax < ANCHO:
-                    SPR.draw_sprite(stdscr._screen, 'WEAPON_F', tick % 2, sax * CELL_W, int(a['wy'] - 1) * CELL_H)
+                    SPR.draw_sprite(stdscr._screen, 'WEAPON_F', tick % 2, sax * CELL_W, int(a['wy']) * CELL_H)
                 if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
                     p.armado = True
                     a['recogida'] = True
@@ -838,7 +838,7 @@ def nivel2(stdscr):
             arrow = '\u2192' if e['wx'] < p.x else '\u2190'
             sex = ws(e['wx'])
             if 0 <= sex < ANCHO - 1:
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 if p.recarga > 0:
                     e['vivo'] = False
@@ -865,7 +865,7 @@ def nivel2(stdscr):
         for e in [x for x in enemigos if x['tipo'] == '!']:
             sex = ws(e['wx'])
             if 0 <= sex < ANCHO:
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, int(e['wy']) * CELL_H)
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 p.vidas -= 1; p.inv = 80
                 e['vivo'] = False
@@ -1001,7 +1001,7 @@ def nivel2(stdscr):
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = (iy - 1) * CELL_H
+        py_pixel = iy * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         # Aura de recarga
