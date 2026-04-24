@@ -687,7 +687,7 @@ def nivel1(stdscr):
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = (iy - 1) * CELL_H
+        py_pixel = iy * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         # Aura de recarga activa
@@ -1049,7 +1049,7 @@ def nivel2(stdscr):
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = (iy - 1) * CELL_H
+        py_pixel = iy * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         # Aura de recarga
@@ -1396,7 +1396,7 @@ def nivel3(stdscr):
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = (iy - 1) * CELL_H
+        py_pixel = iy * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         if p.recarga > RECARGA_MAX // 2 and tick % 3 == 0:
@@ -1719,7 +1719,7 @@ def nivel4(stdscr):
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = (iy - 1) * CELL_H
+        py_pixel = iy * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         if p.recarga > 0 and tick % 2 == 0:
@@ -2077,7 +2077,7 @@ def nivel5(stdscr):
             color_override = (255, 80, 80)
         iy = int(round(p.y))
         px_pixel = ws(p.x) * CELL_W
-        py_pixel = (iy - 1) * CELL_H
+        py_pixel = iy * CELL_H
         SPR.draw_player(stdscr._screen, p_state, p_frame, px_pixel, py_pixel, color_override)
 
         if p.recarga > 0 and tick % 2 == 0:
