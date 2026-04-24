@@ -5,11 +5,19 @@
 ╚══════════════════════════════════════════════════╝
 """
 import pygame_engine as curses   # curses mock
-import time, os, random, math
+import time, os, sys, random, math
 import pygame
 import sprites as SPR
 import fx
 from musica_midi import MusicaFondo
+
+def _asset(nombre):
+    """Resuelve la ruta de un asset tanto en dev como dentro del .exe de PyInstaller."""
+    if getattr(sys, 'frozen', False):
+        base = sys._MEIPASS
+    else:
+        base = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, nombre)
 
 # ─────────────────────────────────────────────────
 #  CONSTANTES GLOBALES
@@ -1164,7 +1172,7 @@ def main(stdscr):
     stdscr.keypad(True)
     stdscr.nodelay(True)
 
-    midi = os.path.join(os.path.dirname(__file__), 'dnb_8bit_loop.mid')
+    midi = _asset('dnb_8bit_loop.mid')
     musica = MusicaFondo(midi)
     musica.iniciar()
 
