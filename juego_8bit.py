@@ -701,9 +701,8 @@ def nivel1(stdscr):
 
         # Input
         p.corriendo = False
-        key = stdscr.getch()
         keys_pg = pygame.key.get_pressed()
-        if key == curses.KEY_RIGHT:
+        if keys_pg[pygame.K_RIGHT]:
             p.dir = 1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5:
@@ -712,7 +711,7 @@ def nivel1(stdscr):
                 p.x = min(p.x + vel, float(WORLD_W - 1))
                 if not p.corriendo and tick % 5 == 0:
                     partes += [Particula(ws(p.x) - 1, p.y, '.', -0.3, 0, 4, 8)]
-        elif key == curses.KEY_LEFT:
+        elif keys_pg[pygame.K_LEFT]:
             p.dir = -1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5:
@@ -721,7 +720,8 @@ def nivel1(stdscr):
                 p.x = max(p.x - vel, cam_x + 2.0)
                 if not p.corriendo and tick % 5 == 0:
                     partes += [Particula(ws(p.x) + 1, p.y, '.', 0.3, 0, 4, 8)]
-        elif key == ord(' ') and p.suelo:
+        key = stdscr.getch()
+        if key == ord(' ') and p.suelo:
             p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
                                   random.uniform(-0.4, 0.4), 0.1, 6, 4)
@@ -1062,21 +1062,21 @@ def nivel2(stdscr):
 
         # Input — nivel 2 permite mover en el aire
         p.corriendo = False
-        key = stdscr.getch()
         keys_pg = pygame.key.get_pressed()
-        if key == curses.KEY_RIGHT:
+        if keys_pg[pygame.K_RIGHT]:
             p.dir = 1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5:
                 p.corriendo = True
             p.x = min(p.x + vel, float(WORLD_W - 1))
-        elif key == curses.KEY_LEFT:
+        elif keys_pg[pygame.K_LEFT]:
             p.dir = -1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5:
                 p.corriendo = True
             p.x = max(p.x - vel, cam_x + 2.0)
-        elif key == ord(' ') and p.suelo:
+        key = stdscr.getch()
+        if key == ord(' ') and p.suelo:
             p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
                                   random.uniform(-0.4, 0.4), 0.1, 6, 4)
@@ -1407,21 +1407,21 @@ def nivel3(stdscr):
         stdscr.refresh()
 
         p.corriendo = False
-        key = stdscr.getch()
         keys_pg = pygame.key.get_pressed()
-        if key == curses.KEY_RIGHT:
+        if keys_pg[pygame.K_RIGHT]:
             p.dir = 1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5: p.corriendo = True
             if p.suelo:
                 p.x = min(p.x + vel, float(world_w - 1))
-        elif key == curses.KEY_LEFT:
+        elif keys_pg[pygame.K_LEFT]:
             p.dir = -1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5: p.corriendo = True
             if p.suelo:
                 p.x = max(p.x - vel, cam_x + 2.0)
-        elif key == ord(' ') and p.suelo:
+        key = stdscr.getch()
+        if key == ord(' ') and p.suelo:
             p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
                                   random.uniform(-0.4, 0.4), 0.1, 6, 4) for _ in range(4)]
@@ -1729,19 +1729,19 @@ def nivel4(stdscr):
         stdscr.refresh()
 
         p.corriendo = False
-        key = stdscr.getch()
         keys_pg = pygame.key.get_pressed()
-        if key == curses.KEY_RIGHT:
+        if keys_pg[pygame.K_RIGHT]:
             p.dir = 1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5: p.corriendo = True
             p.x = min(p.x + vel, float(world_w - 1))
-        elif key == curses.KEY_LEFT:
+        elif keys_pg[pygame.K_LEFT]:
             p.dir = -1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5: p.corriendo = True
             p.x = max(p.x - vel, cam_x + 2.0)
-        elif key == ord(' ') and p.suelo:
+        key = stdscr.getch()
+        if key == ord(' ') and p.suelo:
             p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
                                   random.uniform(-0.4, 0.4), 0.1, 6, 4) for _ in range(4)]
@@ -2087,19 +2087,19 @@ def nivel5(stdscr):
         stdscr.refresh()
 
         p.corriendo = False
-        key = stdscr.getch()
         keys_pg = pygame.key.get_pressed()
-        if key == curses.KEY_RIGHT:
+        if keys_pg[pygame.K_RIGHT]:
             p.dir = 1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5: p.corriendo = True
             p.x = min(p.x + vel, float(world_w - 1))
-        elif key == curses.KEY_LEFT:
+        elif keys_pg[pygame.K_LEFT]:
             p.dir = -1
             vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
             if vel > 1.5: p.corriendo = True
             p.x = max(p.x - vel, cam_x + 2.0)
-        elif key == ord(' ') and p.suelo:
+        key = stdscr.getch()
+        if key == ord(' ') and p.suelo:
             p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
                                   random.uniform(-0.4, 0.4), 0.1, 6, 4) for _ in range(4)]
