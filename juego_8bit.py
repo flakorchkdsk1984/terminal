@@ -158,6 +158,8 @@ class Jugador:
         self.particulas  = []
         self.armado      = False
         self.disparo_t   = 0   # shooting cooldown ticks
+        self.armado_s    = False
+        self.disparo_s_t = 0   # desinfector cooldown ticks
         self.corriendo   = False
         self.fight_t     = 0   # punch countdown (15 ticks)
         self.llamas      = False  # flamethrower active this tick
@@ -201,6 +203,13 @@ class Jugador:
         if self.armado and self.disparo_t == 0:
             self.disparo_t = 6
             return {'wx': self.x, 'wy': self.y, 'vx': BALA_VEL * self.dir, 'vida': BALA_TICKS}
+        return None
+
+    def disparar_s(self):
+        """Dispara el desinfectador — proyectil que libera zombies corruptos."""
+        if self.armado_s and self.disparo_s_t == 0:
+            self.disparo_s_t = 10
+            return {'wx': self.x, 'wy': self.y, 'vx': 3.5 * self.dir, 'vida': 30}
         return None
 
 # ─────────────────────────────────────────────────
@@ -495,6 +504,11 @@ def nivel1(stdscr):
         {'wx': 40.0,  'wy': float(SUELO), 'recogida': False},
         {'wx': 130.0, 'wy': 11.0,         'recogida': False},
     ]
+    armas_s = [
+        {'wx': 75.0,  'wy': float(SUELO), 'recogida': False},
+        {'wx': 195.0, 'wy': 11.0,         'recogida': False},
+    ]
+    balas_s = []
     mal_t = 0
 
     while True:
@@ -513,6 +527,9 @@ def nivel1(stdscr):
             barra_s = '\u2588' * (p.recarga * 12 // RECARGA_MAX) if p.recarga > 0 else ''
             hud_len = len(" NVL1 {}  PUNTOS:{:04d}  [{:<12}]".format(corazones_s, puntos, barra_s))
             safestr(stdscr, 0, hud_len + 4, ' [X] Llamas', curses.color_pair(1) | curses.A_BOLD)
+        if p.armado_s:
+            safestr(stdscr, 0, ANCHO - 12, '[S] Desinfect',
+                    curses.color_pair(2) | curses.A_BOLD)
         if msg_t > 0:
             safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
             msg_t -= 1
@@ -548,12 +565,85 @@ def nivel1(stdscr):
                     a['recogida'] = True
                     msg = '\xa1ARMA F recogida! Z=disparar'; msg_t = 50
 
+
+        # Arma 'S' — desinfectador (nivel1)
+        for a in armas_s:
+            if not a['recogida']:
+                sax = ws(a['wx'])
+                if 0 <= sax < ANCHO:
+                    safestr(stdscr, int(a['wy']), sax, 'S',
+                            curses.color_pair(2) | curses.A_BOLD)
+                    safestr(stdscr, int(a['wy']) + 1, sax, '\u25bc',
+                            curses.color_pair(2))
+                if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
+                    p.armado_s = True
+                    a['recogida'] = True
+                    msg = '\xa1DESINFECTADOR recogido! S=usar'; msg_t = 50
+
+        # Proyectiles desinfectador (balas_s) nivel1
+        balas_s_vivas = []
+        for bs in balas_s:
+            bs['wx'] += bs['vx']
+            bs['vida'] -= 1
+            bsx = ws(bs['wx'])
+            if bs['vida'] <= 0 or bsx < 0 or bsx >= ANCHO:
+                continue
+            hit_s = False
+            for e in [x for x in enemigos if x['vivo'] and x['tipo'] == '%'
+                      and not x.get('desinfectado', False)]:
+                if abs(bs['wx'] - e['wx']) < 2 and abs(bs['wy'] - e['wy']) < 2:
+                    e['desinfectado'] = True
+                    e['golpes_restantes'] = 3
+                    e['golpe_cd'] = 0
+                    e['vx'] = 0.0
+                    partes += [Particula(bsx, int(e['wy']), random.choice(['+', '*', 'o']),
+                                         random.uniform(-0.3, 0.3), -0.2, 8, 2)
+                                for _ in range(5)]
+                    msg = '\xa1ZOMBIE LIBERADO!'; msg_t = 50
+                    hit_s = True
+                    break
+            if not hit_s:
+                safestr(stdscr, int(bs['wy']), bsx, '\u00b7',
+                        curses.color_pair(2) | curses.A_BOLD)
+                balas_s_vivas.append(bs)
+        balas_s[:] = balas_s_vivas
+
+
         # Enemigos
         vivos = []
         for e in enemigos:
             if not e['vivo']:
                 continue
             t = e['tipo']
+            if t == '%' and e.get('desinfectado', False):
+                # Zombie aliado: busca al enemigo más cercano y lo ataca
+                targets = [x for x in enemigos if x['vivo'] and not x.get('desinfectado', False)]
+                sex = ws(e['wx'])
+                if targets:
+                    nearest = min(targets, key=lambda x: abs(x['wx'] - e['wx']))
+                    dx = nearest['wx'] - e['wx']
+                    if abs(dx) > 1.5:
+                        e['wx'] += 0.9 * (1 if dx > 0 else -1)
+                    e['golpe_cd'] = e.get('golpe_cd', 0) - 1
+                    if abs(dx) <= 2.0 and e.get('golpe_cd', 0) <= 0:
+                        nearest['vivo'] = False
+                        nsx = ws(nearest['wx'])
+                        partes += explosion(nsx, nearest['wy'], color=2)
+                        e['golpes_restantes'] = e.get('golpes_restantes', 3) - 1
+                        e['golpe_cd'] = 25
+                        msg = '\xa1ZOMBIE ALIADO golpea! +5'; msg_t = 40; puntos += 5
+                        if e['golpes_restantes'] <= 0:
+                            e['vivo'] = False
+                            partes += explosion(sex, e['wy'], color=2)
+                            continue
+                else:
+                    e['vivo'] = False
+                    continue
+                if 0 <= sex < ANCHO:
+                    safestr(stdscr, int(e['wy']), sex, 'D',
+                            curses.color_pair(2) | curses.A_BOLD)
+                vivos.append(e)
+                continue
             if t == '%':
                 e['wx'] += e['vx']
                 if e['wx'] <= 0 or e['wx'] >= WORLD_W - 1:
@@ -585,8 +675,10 @@ def nivel1(stdscr):
                 else:
                     safestr(stdscr, int(e['wy']), sex, ch, curses.color_pair(7) | curses.A_BOLD)
 
-            # Colision jugador
-            if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0 and not p.muerto:
+            # Colision jugador (zombies aliados no dañan)
+            if (abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2
+                    and p.inv == 0 and not p.muerto
+                    and not e.get('desinfectado', False)):
                 if t == '!':
                     # Projectile: always damages regardless of recarga
                     p.vidas -= 1; p.inv = 80
@@ -827,6 +919,10 @@ def nivel1(stdscr):
             b = p.disparar()
             if b:
                 balas.append(b)
+        elif key == ord('s'):
+            bs = p.disparar_s()
+            if bs:
+                balas_s.append(bs)
         elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
@@ -860,6 +956,8 @@ def nivel1(stdscr):
             p.inv -= 1
         if p.disparo_t > 0:
             p.disparo_t -= 1
+        if p.disparo_s_t > 0:
+            p.disparo_s_t -= 1
         if p.fight_t > 0:
             p.fight_t -= 1
 
@@ -1320,6 +1418,11 @@ def nivel3(stdscr):
         {'wx':  35.0, 'wy': float(SUELO), 'recogida': False},
         {'wx': 150.0, 'wy': 11.0,         'recogida': False},
     ]
+    armas_s = [
+        {'wx':  90.0, 'wy': float(SUELO), 'recogida': False},
+        {'wx': 230.0, 'wy': 9.0,          'recogida': False},
+    ]
+    balas_s = []
 
     while True:
         cam_x = min(cam_x + cam_vel, world_w - ANCHO)
@@ -1333,6 +1436,9 @@ def nivel3(stdscr):
             barra = '\u2588' * jefe['hp'] + '\u2591' * (4 - jefe['hp'])
             safestr(stdscr, 0, 42, '[FIREWALL][{}]'.format(barra),
                     curses.color_pair(1) | curses.A_BOLD)
+        if p.armado_s:
+            safestr(stdscr, 0, ANCHO - 12, '[S] Desinfect',
+                    curses.color_pair(2) | curses.A_BOLD)
         if msg_t > 0:
             safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
             msg_t -= 1
@@ -1361,6 +1467,50 @@ def nivel3(stdscr):
                     p.armado = True; a['recogida'] = True
                     msg = '\xa1ARMA F recogida! Z=disparar'; msg_t = 50
 
+        # Arma 'S' — desinfectador (nivel3)
+        for a in armas_s:
+            if not a['recogida']:
+                sax = ws(a['wx'])
+                if 0 <= sax < ANCHO:
+                    safestr(stdscr, int(a['wy']), sax, 'S',
+                            curses.color_pair(2) | curses.A_BOLD)
+                    safestr(stdscr, int(a['wy']) + 1, sax, '\u25bc',
+                            curses.color_pair(2))
+                if abs(p.x - a['wx']) < 2 and abs(p.y - a['wy']) < 2:
+                    p.armado_s = True
+                    a['recogida'] = True
+                    msg = '\xa1DESINFECTADOR recogido! S=usar'; msg_t = 50
+
+        # Proyectiles desinfectador (balas_s) nivel3
+        balas_s_vivas = []
+        for bs in balas_s:
+            bs['wx'] += bs['vx']
+            bs['vida'] -= 1
+            bsx = ws(bs['wx'])
+            if bs['vida'] <= 0 or bsx < 0 or bsx >= ANCHO:
+                continue
+            hit_s = False
+            for e in [x for x in enemigos if x.get('vivo', False) and x['tipo'] == '%'
+                      and not x.get('desinfectado', False)]:
+                if abs(bs['wx'] - e['wx']) < 2 and abs(bs['wy'] - e['wy']) < 2:
+                    e['desinfectado'] = True
+                    e['golpes_restantes'] = 3
+                    e['golpe_cd'] = 0
+                    e['vx'] = 0.0
+                    partes += [Particula(bsx, int(e['wy']), random.choice(['+', '*', 'o']),
+                                         random.uniform(-0.3, 0.3), -0.2, 8, 2)
+                                for _ in range(5)]
+                    msg = '\xa1ZOMBIE LIBERADO!'; msg_t = 50
+                    hit_s = True
+                    break
+            if not hit_s:
+                safestr(stdscr, int(bs['wy']), bsx, '\u00b7',
+                        curses.color_pair(2) | curses.A_BOLD)
+                balas_s_vivas.append(bs)
+        balas_s[:] = balas_s_vivas
+
+
+
         # Fight punch hitbox
         if p.fight_t == 12:
             for e in enemigos:
@@ -1375,6 +1525,36 @@ def nivel3(stdscr):
             if not e.get('vivo', True):
                 continue
             t = e['tipo']
+            if t == '%' and e.get('desinfectado', False):
+                # Zombie aliado nivel3: busca enemigo más cercano
+                targets = [x for x in enemigos if x.get('vivo', False) and not x.get('desinfectado', False)]
+                sex = ws(e['wx'])
+                if targets:
+                    nearest = min(targets, key=lambda x: abs(x['wx'] - e['wx']))
+                    dx = nearest['wx'] - e['wx']
+                    if abs(dx) > 1.5:
+                        e['wx'] += 0.9 * (1 if dx > 0 else -1)
+                    e['golpe_cd'] = e.get('golpe_cd', 0) - 1
+                    if abs(dx) <= 2.0 and e.get('golpe_cd', 0) <= 0:
+                        nearest['vivo'] = False
+                        nsx = ws(nearest['wx'])
+                        partes += explosion(nsx, nearest['wy'], color=2)
+                        e['golpes_restantes'] = e.get('golpes_restantes', 3) - 1
+                        e['golpe_cd'] = 25
+                        msg = '\xa1ZOMBIE ALIADO golpea! +5'; msg_t = 40; puntos += 5
+                        if e['golpes_restantes'] <= 0:
+                            e['vivo'] = False
+                            partes += explosion(sex, e['wy'], color=2)
+                            continue
+                else:
+                    e['vivo'] = False
+                    continue
+                if 0 <= sex < ANCHO:
+                    safestr(stdscr, int(e['wy']), sex, 'D',
+                            curses.color_pair(2) | curses.A_BOLD)
+                vivos.append(e)
+                continue
+
             if t == '%':
                 e['wx'] += e['vx']
                 if e['wx'] <= 0 or e['wx'] >= world_w - 1:
@@ -1550,6 +1730,9 @@ def nivel3(stdscr):
         elif key == ord('z'):
             b = p.disparar()
             if b: balas.append(b)
+        elif key == ord('s'):
+            bs = p.disparar_s()
+            if bs: balas_s.append(bs)
         elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
@@ -1578,6 +1761,7 @@ def nivel3(stdscr):
             p.recarga -= 1
         if p.inv > 0: p.inv -= 1
         if p.disparo_t > 0: p.disparo_t -= 1
+        if p.disparo_s_t > 0: p.disparo_s_t -= 1
         if p.fight_t > 0: p.fight_t -= 1
 
         tick += 1

@@ -102,6 +102,7 @@ KEY_MAP = {
     pygame.K_z:      ord('z'),
     pygame.K_x:      ord('x'),
     pygame.K_f:      ord('f'),
+    pygame.K_s:      ord('s'),
     pygame.K_RETURN: ord('\n'),
     pygame.K_ESCAPE: 27,
 }
