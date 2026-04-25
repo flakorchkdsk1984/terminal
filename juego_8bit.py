@@ -271,6 +271,63 @@ def dibujar_parallax(stdscr, cam_x, alto):
 def dibujar_fondo_estrellas(stdscr, tick, ancho, alto, cam_x=0):
     dibujar_parallax(stdscr, cam_x, alto)
 
+def dibujar_fondo_calaveras(stdscr, tick, ancho, alto, cam_x=0):
+    rng = random.Random(int(cam_x * 0.1) + tick // 20)
+    for _ in range(6):
+        py = rng.randint(2, alto - 3)
+        px = rng.randint(0, ancho - 4)
+        frame = (tick // 15 + rng.randint(0, 3)) % 2
+        skull = ['(oOo)', '( o )'][frame]
+        safestr(stdscr, py, px, skull, curses.color_pair(5))
+        safestr(stdscr, py + 1, px + 1, 'vvv', curses.color_pair(5))
+
+def dibujar_fondo_rayos(stdscr, tick, ancho, alto, cam_x=0):
+    rng = random.Random(tick // 8)
+    for _ in range(3):
+        px = rng.randint(0, ancho - 1)
+        for py in range(2, alto - 1):
+            if rng.random() < 0.4:
+                ch = rng.choice(['|', '/', '\\', '*', '+'])
+                safestr(stdscr, py, px, ch, curses.color_pair(4) | curses.A_BOLD)
+    if tick % 10 < 3:
+        py = rng.randint(3, alto - 3)
+        bolt = '~-~-~-~-~-~'[:rng.randint(4, 11)]
+        px = rng.randint(0, max(0, ancho - len(bolt)))
+        safestr(stdscr, py, px, bolt, curses.color_pair(4) | curses.A_BOLD)
+
+def dibujar_fondo_toxico(stdscr, tick, ancho, alto, cam_x=0):
+    rng = random.Random(int(cam_x * 0.05) + tick // 25)
+    simbolos = ['\u2622', '\u2623', '\u2620', '#', '%', 'Fe', 'Pb', 'Hg']
+    for _ in range(5):
+        py = rng.randint(2, alto - 2)
+        px = rng.randint(0, ancho - 3)
+        sym = rng.choice(simbolos)
+        safestr(stdscr, py, px, sym, curses.color_pair(4))
+    bubble_x = (tick * 2 + int(cam_x * 0.3)) % ancho
+    for row in range(alto - 3, 2, -3):
+        safestr(stdscr, row, bubble_x % ancho, 'o', curses.color_pair(4))
+        safestr(stdscr, row - 1, (bubble_x + 1) % ancho, '\xb0', curses.color_pair(1))
+
+def dibujar_fondo_fuego(stdscr, tick, ancho, alto, cam_x=0):
+    fire_chars = [',', '.', '^', '*', '`', '~']
+    for col in range(0, ancho, 3):
+        height = random.randint(1, 4)
+        base_y = alto - 2
+        for row in range(height):
+            fy = base_y - row
+            if fy < 2:
+                break
+            ch = random.choice(fire_chars)
+            color = curses.color_pair(1) if row == 0 else \
+                    curses.color_pair(7) if row == 1 else curses.color_pair(4)
+            safestr(stdscr, fy, col, ch, color)
+    rng = random.Random(tick // 3)
+    for _ in range(4):
+        py = rng.randint(2, alto - 3)
+        px = rng.randint(0, ancho - 1)
+        safestr(stdscr, py, px, rng.choice(['*', '\xb0', '+']),
+                curses.color_pair(4) | curses.A_BOLD)
+
 # ─────────────────────────────────────────────────
 #  PANTALLA GENERICA (credits / game over / win)
 # ─────────────────────────────────────────────────
@@ -489,7 +546,7 @@ def dibujar_malware(stdscr, smx, wy, hp, tick):
 #  NIVEL 1 — Terminal del Viento
 # ─────────────────────────────────────────────────
 def nivel1(stdscr):
-    curses.set_bg_color(16, 16, 22)
+    curses.set_bg_color(10, 10, 40)
     SUELO = 18
     cam_x = 0.0
 
@@ -986,7 +1043,7 @@ def nivel2(stdscr):
     SALTO_N2 = -3.0   # salto más potente
     VEL_WALK = 1.3    # caminar
     VEL_RUN  = 2.1    # correr (shift)
-    curses.set_bg_color(30, 10, 40)
+    curses.set_bg_color(5, 30, 5)
     SUELO_ALTO = ALTO      # falling past this = death
     cam_x = 0.0
 
@@ -1058,8 +1115,8 @@ def nivel2(stdscr):
             safestr(stdscr, by, bx, rng2.choice(['0', '1', '.', ':']),
                     curses.color_pair(8))
 
-        # Fondo estrellas
-        dibujar_fondo_estrellas(stdscr, tick, ANCHO, ALTO - 1, cam_x)
+        # Fondo calaveras
+        dibujar_fondo_calaveras(stdscr, tick, ANCHO, ALTO - 1, cam_x)
 
         # Plataformas
         dibujar_plats(stdscr, plats, curses.color_pair(5), cam_x)
@@ -1396,7 +1453,7 @@ def pantalla_transicion(stdscr, nivel_num, titulo):
 #  NIVEL 3 — Firewall Infernal
 # ─────────────────────────────────────────────────
 def nivel3(stdscr):
-    curses.set_bg_color(50, 10, 10)
+    curses.set_bg_color(35, 30, 0)
     SUELO = 16
     world_w = 320
     cam_vel = 0.55
@@ -1461,7 +1518,7 @@ def nivel3(stdscr):
         safestr(stdscr, SUELO + 1, 0, suelo_txt, curses.color_pair(1))
         safestr(stdscr, SUELO + 2, 0, '\u2593' * ANCHO, curses.color_pair(1))
 
-        dibujar_fondo_estrellas(stdscr, tick, ANCHO, SUELO, cam_x)
+        dibujar_fondo_rayos(stdscr, tick, ANCHO, SUELO, cam_x)
         dibujar_plats(stdscr, plats, curses.color_pair(1), cam_x)
 
         if tick % 3 == 0:
@@ -1785,7 +1842,7 @@ def nivel3(stdscr):
 #  NIVEL 4 — RAM Corrupta
 # ─────────────────────────────────────────────────
 def nivel4(stdscr):
-    curses.set_bg_color(70, 5, 5)
+    curses.set_bg_color(45, 18, 0)
     SUELO_ALTO = ALTO
     world_w = 350
     cam_vel = 0.65
@@ -1845,7 +1902,7 @@ def nivel4(stdscr):
             bx = rng2.randint(0, ANCHO - 1)
             safestr(stdscr, by, bx, rng2.choice(['0', '1', '.', ':']), curses.color_pair(8))
 
-        dibujar_fondo_estrellas(stdscr, tick, ANCHO, ALTO - 1, cam_x)
+        dibujar_fondo_toxico(stdscr, tick, ANCHO, ALTO - 1, cam_x)
         dibujar_plats(stdscr, plats, curses.color_pair(1), cam_x)
 
         if tick % 2 == 0:
@@ -2112,7 +2169,7 @@ def nivel4(stdscr):
 #  NIVEL 5 — Kernel del Caos (final)
 # ─────────────────────────────────────────────────
 def nivel5(stdscr):
-    curses.set_bg_color(90, 0, 0)
+    curses.set_bg_color(60, 0, 0)
     SUELO_ALTO = ALTO
     world_w = 400
     cam_vel = 0.7
@@ -2177,7 +2234,7 @@ def nivel5(stdscr):
             bx = rng2.randint(0, ANCHO - 1)
             safestr(stdscr, by, bx, rng2.choice(['0', '1', '\xa7', ':']), curses.color_pair(1))
 
-        dibujar_fondo_estrellas(stdscr, tick, ANCHO, ALTO - 1, cam_x)
+        dibujar_fondo_fuego(stdscr, tick, ANCHO, ALTO - 1, cam_x)
         dibujar_plats(stdscr, plats, curses.color_pair(7), cam_x)
 
         if tick % 2 == 0:
