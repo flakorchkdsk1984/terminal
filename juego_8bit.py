@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════════╗
-║         TERMINAL CORRUPTA  v3.0                  ║
+║         TERMINAL CORRUPTA  v0.3-beta                  ║
 ║         by chkdsk                                ║
 ╚══════════════════════════════════════════════════╝
 """
@@ -160,6 +160,8 @@ class Jugador:
         self.disparo_t   = 0   # shooting cooldown ticks
         self.corriendo   = False
         self.fight_t     = 0   # punch countdown (15 ticks)
+        self.llamas      = False  # flamethrower active this tick
+        self.llama_t     = 0      # ticks since flamethrower started
 
     def get_char(self, aterr):
         if self.muerto:
@@ -331,7 +333,7 @@ def pantalla_intro(stdscr):
                 max(0, w // 2 - len(pulso) // 2), pulso,
                 curses.color_pair(4) | curses.A_BOLD)
 
-        creditos = "by  c h k d s k   \u2014   Terminal Corrupta v3.0"
+        creditos = "by  c h k d s k   — Terminal Corrupta v0.3-beta"
         safestr(stdscr, h - 2, max(0, w // 2 - len(creditos) // 2), creditos,
                 curses.color_pair(8))
 
@@ -471,6 +473,11 @@ def nivel1(stdscr):
 
         # HUD
         dibujar_hud(stdscr, 1, p.vidas, p.recarga, puntos, p.armado)
+        if p.armado:
+            corazones_s = '\u2665' * p.vidas + '\u2661' * (3 - p.vidas)
+            barra_s = '\u2588' * (p.recarga * 12 // RECARGA_MAX) if p.recarga > 0 else ''
+            hud_len = len(" NVL1 {}  PUNTOS:{:04d}  [{:<12}]".format(corazones_s, puntos, barra_s))
+            safestr(stdscr, 0, hud_len + 4, ' [X] Llamas', curses.color_pair(1) | curses.A_BOLD)
         if msg_t > 0:
             safestr(stdscr, 1, 0, msg, curses.color_pair(6) | curses.A_BOLD)
             msg_t -= 1
@@ -717,6 +724,41 @@ def nivel1(stdscr):
             safestr(stdscr, iy + random.choice([-1, 0]),
                     ws(p.x) + off, aura_ch, curses.color_pair(1))
 
+        # Lanzallamas (solo nivel1, tecla X mantenida)
+        keys_pg_draw = pygame.key.get_pressed()
+        if keys_pg_draw[pygame.K_x] and p.armado:
+            p.llamas = True
+            p.llama_t += 1
+            dir_sign = p.dir
+            for dist in range(1, 21):
+                fire_wx = p.x + dist * dir_sign
+                fire_sx = ws(fire_wx)
+                if fire_sx < 0 or fire_sx >= ANCHO:
+                    break
+                fire_h = (dist // 5) + 1
+                for row_off in range(fire_h):
+                    fy = int(p.y) - row_off
+                    if fy < 0:
+                        continue
+                    ch = random.choice(['~', '^', '*', '\xb0', '`', ',', 'v', '|'])
+                    if dist < 5:
+                        col = random.choice([curses.color_pair(1), curses.color_pair(7)])
+                    elif dist < 10:
+                        col = random.choice([curses.color_pair(7), curses.color_pair(4)])
+                    elif dist < 15:
+                        col = random.choice([curses.color_pair(4), curses.color_pair(2)])
+                    else:
+                        col = random.choice([curses.color_pair(2), curses.color_pair(3)])
+                    safestr(stdscr, fy, fire_sx, ch, col | curses.A_BOLD)
+                    for e in [x for x in enemigos if x['vivo']]:
+                        if int(e['wx'] - cam_x) == fire_sx and int(e['wy']) == fy:
+                            e['vivo'] = False
+                            puntos += 5
+                            partes += explosion(fire_sx, fy, color=7)
+        else:
+            p.llamas = False
+            p.llama_t = 0
+
         stdscr.refresh()
 
         # Input
@@ -750,7 +792,7 @@ def nivel1(stdscr):
             b = p.disparar()
             if b:
                 balas.append(b)
-        elif key == ord('x') and p.fight_t == 0:
+        elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
             return 'quit'
@@ -1109,7 +1151,7 @@ def nivel2(stdscr):
             b = p.disparar()
             if b:
                 balas.append(b)
-        elif key == ord('x') and p.fight_t == 0:
+        elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
             return 'quit'
@@ -1457,7 +1499,7 @@ def nivel3(stdscr):
         elif key == ord('z'):
             b = p.disparar()
             if b: balas.append(b)
-        elif key == ord('x') and p.fight_t == 0:
+        elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
             return 'quit'
@@ -1780,7 +1822,7 @@ def nivel4(stdscr):
         elif key == ord('z'):
             b = p.disparar()
             if b: balas.append(b)
-        elif key == ord('x') and p.fight_t == 0:
+        elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
             return 'quit'
@@ -2141,7 +2183,7 @@ def nivel5(stdscr):
         elif key == ord('z'):
             b = p.disparar()
             if b: balas.append(b)
-        elif key == ord('x') and p.fight_t == 0:
+        elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
             return 'quit'

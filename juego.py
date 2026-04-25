@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════════╗
-║         TERMINAL CORRUPTA  v3.0                  ║
+║         TERMINAL CORRUPTA  v0.3-beta              ║
 ║         by chkdsk                                ║
 ╚══════════════════════════════════════════════════╝
 """
@@ -304,7 +304,7 @@ def pantalla_intro(stdscr):
                 max(0, w // 2 - len(pulso) // 2), pulso,
                 curses.color_pair(4) | curses.A_BOLD)
 
-        creditos = "by  c h k d s k   \u2014   Terminal Corrupta v3.0"
+        creditos = "by  c h k d s k   — Terminal Corrupta v0.3-beta"
         safestr(stdscr, h - 2, max(0, w // 2 - len(creditos) // 2), creditos,
                 curses.color_pair(8))
 

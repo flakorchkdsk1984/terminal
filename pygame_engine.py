@@ -101,6 +101,7 @@ KEY_MAP = {
     pygame.K_q:      ord('q'),
     pygame.K_z:      ord('z'),
     pygame.K_x:      ord('x'),
+    pygame.K_f:      ord('f'),
     pygame.K_RETURN: ord('\n'),
     pygame.K_ESCAPE: 27,
 }
@@ -113,7 +114,7 @@ class Screen:
     def __init__(self):
         pygame.init()
         self._screen = pygame.display.set_mode((WIN_W, WIN_H))
-        pygame.display.set_caption("Terminal Corrupta v3.0 — 8bit")
+        pygame.display.set_caption("Terminal Corrupta v0.3-beta — 8bit")
 
         # Font: prefer monospace bitmap-style
         try:
@@ -234,7 +235,7 @@ if __name__ == '__main__':
     scr.nodelay(True)
 
     demo_lines = [
-        (1, 2,  "Terminal Corrupta v3.0",          color_pair(6) | A_BOLD),
+        (1, 2,  "Terminal Corrupta v0.3-beta",          color_pair(6) | A_BOLD),
         (3, 2,  "pair 1 RED",                       color_pair(1)),
         (4, 2,  "pair 2 WHITE",                     color_pair(2)),
         (5, 2,  "pair 3 CYAN",                      color_pair(3)),
