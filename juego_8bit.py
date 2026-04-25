@@ -332,12 +332,21 @@ def pantalla_intro(stdscr):
             "  \u2502  q          Salir                     \u2502",
             "  \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518",
             "",
+            "  \u250c\u2500 ACCESO DIRECTO \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510",
+            "  \u2502  1  Terminal del Viento              \u2502",
+            "  \u2502  2  N\xfacleo Corrupto                  \u2502",
+            "  \u2502  3  Firewall Infernal                \u2502",
+            "  \u2502  4  RAM Corrupta                     \u2502",
+            "  \u2502  5  Kernel del Caos                  \u2502",
+            "  \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518",
+            "",
         ]
         for i, l in enumerate(historia):
             safestr(stdscr, 10 + i, max(0, w // 2 - 22), l, curses.color_pair(3))
 
-        pulso = '\u25b6  PRESIONA CUALQUIER TECLA  \u25c4' if (frames // 12) % 2 == 0 else \
-                '   PRESIONA CUALQUIER TECLA   '
+        pulso = '\u25b6  ENTER para Nivel 1  |  1-5 nivel directo  \u25c4' \
+                if (frames // 12) % 2 == 0 else \
+                '   ENTER para Nivel 1  |  1-5 nivel directo   '
         safestr(stdscr, 10 + len(historia) + 1,
                 max(0, w // 2 - len(pulso) // 2), pulso,
                 curses.color_pair(4) | curses.A_BOLD)
@@ -356,7 +365,12 @@ def pantalla_intro(stdscr):
         stdscr.refresh()
         key = stdscr.getch()
         if key != -1:
-            break
+            if key == ord('1'): return 1
+            if key == ord('2'): return 2
+            if key == ord('3'): return 3
+            if key == ord('4'): return 4
+            if key == ord('5'): return 5
+            return 1  # cualquier otra tecla → nivel 1
         frames += 1
         time.sleep(0.05)
 
@@ -2553,25 +2567,29 @@ def main(stdscr):
     musica = MusicaFondo(midi)
     musica.iniciar()
 
-    pantalla_intro(stdscr)
+    start_nivel = pantalla_intro(stdscr)
 
-    resultado = nivel1(stdscr)
+    niveles = [
+        (1, nivel1,  None,                    None),
+        (2, nivel2,  2, '>> NUCLEO CORRUPTO <<'),
+        (3, nivel3,  3, '>> FIREWALL INFERNAL <<'),
+        (4, nivel4,  4, '>> RAM CORRUPTA <<'),
+        (5, nivel5,  5, '>> KERNEL DEL CAOS <<'),
+    ]
 
-    if resultado == 'nivel_sig':
-        pantalla_transicion(stdscr, 2, '>> NUCLEO CORRUPTO <<')
-        resultado = nivel2(stdscr)
-
-    if resultado == 'nivel_sig':
-        pantalla_transicion(stdscr, 3, '>> FIREWALL INFERNAL <<')
-        resultado = nivel3(stdscr)
-
-    if resultado == 'nivel_sig':
-        pantalla_transicion(stdscr, 4, '>> RAM CORRUPTA <<')
-        resultado = nivel4(stdscr)
-
-    if resultado == 'nivel_sig':
-        pantalla_transicion(stdscr, 5, '>> KERNEL DEL CAOS <<')
-        resultado = nivel5(stdscr)
+    resultado = 'nivel_sig'
+    for num, fn, trans_num, trans_titulo in niveles:
+        if num < start_nivel:
+            continue
+        if trans_num and num == start_nivel and num > 1:
+            pantalla_transicion(stdscr, trans_num, trans_titulo)
+        elif trans_num and num > start_nivel:
+            if resultado != 'nivel_sig':
+                break
+            pantalla_transicion(stdscr, trans_num, trans_titulo)
+        resultado = fn(stdscr)
+        if resultado != 'nivel_sig':
+            break
 
     musica.detener()
 
