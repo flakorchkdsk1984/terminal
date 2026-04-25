@@ -352,108 +352,268 @@ SPRITE_DATA = {
          'BB..BB'],
     ],
 
-    # ── Enemy zombie: % shape, greenish, menacing ──────────────────────
+    # ── Enemy zombie: humanoid 3-cell tall, arms outstretched ─────────
     'ENEMY_ZOMBIE': [
-        # Frame 0: standing, arms forward
-        ['.GGGG.',
-         'GG..GG',
-         '.GGGG.',
-         '..GG..',
-         'GGGGGGG'[:6],
-         '.GGGG.',
-         'G.GG.G',
-         'G....G',
-         'B....B',
-         '......'],
-        # Frame 1: lurch forward (arms raised)
-        ['.GGGG.',
-         'GG..GG',
-         '.GGGG.',
-         'GGGGG.',
-         '.GGGG.',
-         '.GGGG.',
-         'G.GG.G',
-         'G....G',
-         '.BB.BB',
-         '......'],
+        # Frame 0: standing, arms forward (30 rows = 3 cells)
+        ['.GGGG.',  #  0  head crown
+         'GGGGGG',  #  1  head
+         'G.GG.G',  #  2  sunken eyes
+         'G.GG.G',  #  3
+         'GGGGGG',  #  4  jaw
+         '.GGGG.',  #  5  chin
+         '..GG..',  #  6  neck
+         'GGGGGG',  #  7  shoulders
+         'GGGGGG',  #  8  upper chest
+         'GG..GG',  #  9  arms extending
+         'GG..GG',  # 10  arms mid
+         'GG..GG',  # 11  arms reach
+         '.GGGG.',  # 12  torso
+         '..GG..',  # 13  waist
+         '.GGGG.',  # 14  hips top
+         '.G..G.',  # 15  hips
+         '.G..G.',  # 16  upper thighs
+         '.G..G.',  # 17
+         '.G..G.',  # 18
+         '.G..G.',  # 19  knees
+         '.G..G.',  # 20
+         '.G..G.',  # 21  shins
+         '.G..G.',  # 22
+         '.G..G.',  # 23
+         '.G..G.',  # 24
+         '.G..G.',  # 25  ankles
+         '.B..B.',  # 26  boot top
+         '.B..B.',  # 27  boot
+         'BB..BB',  # 28  boot sole
+         '......'], # 29
+        # Frame 1: lurch forward, arms raised (30 rows)
+        ['..GG..',  #  0
+         '.GGGG.',  #  1  head
+         'GGGGGG',  #  2
+         'G.GG.G',  #  3  eyes
+         'GGGGGG',  #  4  jaw
+         '.GGGG.',  #  5
+         '..GG..',  #  6  neck
+         'GG..GG',  #  7  arms raised high
+         'GG..GG',  #  8
+         'GGGGGG',  #  9  shoulders/chest
+         'GGGGGG',  # 10
+         'GGGGG.',  # 11  lean forward
+         '.GGGG.',  # 12
+         '..GG..',  # 13  waist
+         '.GGGG.',  # 14
+         '.G..G.',  # 15
+         '.G..G.',  # 16
+         '.G..G.',  # 17
+         '.G..G.',  # 18
+         '.G..G.',  # 19
+         '.G..G.',  # 20
+         '.G..G.',  # 21
+         '.G..G.',  # 22
+         '.G..G.',  # 23
+         '.G..G.',  # 24
+         '.G..G.',  # 25
+         '.BB.B.',  # 26  boots stagger
+         '.B..B.',  # 27
+         'BB..BB',  # 28
+         '......'], # 29
     ],
 
-    # ── Enemy block: # shape, grey falling square ──────────────────────
+    # ── Enemy block: corrupted code block 3-cell, with face ───────────
     'ENEMY_BLOCK': [
-        # Frame 0: solid block
-        ['DDDDDD',
-         'D.DD.D',
-         'DDDDDD',
-         'D.DD.D',
-         'DDDDDD',
-         'D.DD.D',
-         'DDDDDD',
-         'D.DD.D',
-         'DDDDDD',
-         'D.DD.D'],
-        # Frame 1: slightly rotated / cracked
-        ['WDDDDD',
-         'DW.D.D',
-         'DDDDDD',
-         'D.DW.D',
-         'DDDWDD',
-         'D.DD.W',
-         'DDDDDD',
-         'WD.D.D',
-         'DDDDDD',
-         'D.DD.D'],
+        # Frame 0: solid block with angry face (30 rows)
+        ['DDDDDD',  #  0  top cap
+         'DWWWWD',  #  1  border
+         'DDDDDD',  #  2
+         'DD..DD',  #  3  eyes
+         'DD..DD',  #  4
+         'DDDDDD',  #  5
+         'DWWWWD',  #  6  brow line
+         'DDDDDD',  #  7
+         'DW..WD',  #  8  open mouth
+         'DW..WD',  #  9
+         'DWWWWD',  # 10  teeth
+         'DDDDDD',  # 11
+         'DDDDDD',  # 12  body grid
+         'DW..WD',  # 13
+         'DDDDDD',  # 14
+         'DW..WD',  # 15
+         'DDDDDD',  # 16
+         'DW..WD',  # 17
+         'DDDDDD',  # 18
+         'DDDDDD',  # 19
+         'DW..WD',  # 20
+         'DDDDDD',  # 21
+         'DW..WD',  # 22
+         'DDDDDD',  # 23
+         'DDDDDD',  # 24
+         'DW..WD',  # 25
+         'DDDDDD',  # 26
+         'DW..WD',  # 27
+         'DWWWWD',  # 28  bottom border
+         'DDDDDD'], # 29
+        # Frame 1: glitched / cracked (30 rows)
+        ['DDDDDD',  #  0
+         'WDDDDD',  #  1  glitch top-left
+         'DDWDDD',  #  2
+         'DD..WD',  #  3  eyes w/ artifact
+         'WD..DD',  #  4
+         'DDDDDD',  #  5
+         'DWWDWD',  #  6  brow glitch
+         'DDDWDD',  #  7
+         'DW..WD',  #  8
+         'DWWWWD',  #  9  cracked mouth
+         'DDWWDD',  # 10
+         'WDDDDD',  # 11
+         'DDDDDD',  # 12
+         'DW..DW',  # 13
+         'WDDDDD',  # 14
+         'DWDDWD',  # 15  grid artifact
+         'DDDDDD',  # 16
+         'DW..WD',  # 17
+         'DDWDDD',  # 18
+         'DDDWDD',  # 19
+         'DW..WD',  # 20
+         'WDDDDD',  # 21
+         'DWDDWD',  # 22
+         'DDDDDD',  # 23
+         'WDDDDD',  # 24
+         'DW..WD',  # 25
+         'DDWDDD',  # 26
+         'DDDWWD',  # 27
+         'DWWWWD',  # 28
+         'DDDDDD'], # 29
     ],
 
-    # ── Enemy chaser: § purple with arrow indicator ────────────────────
+    # ── Enemy chaser: §MALWARE§ agent with cape/aura, 3-cell ──────────
     'ENEMY_CHASER': [
-        # Frame 0: facing right
-        ['.MMMM.',
-         'MM..MM',
-         '.MMMM.',
-         '..MM..',
-         'YMMMMM',
-         '.MMMM.',
-         'M.MM.M',
-         'M....M',
-         '.BB.BB',
-         '......'],
-        # Frame 1: lunge
-        ['.MMMM.',
-         'MM..MM',
-         '.MMMM.',
-         'MMMMM.',
-         'YMMMMM',
-         '.MMMM.',
-         'MM.M.M',
-         'M....M',
-         '.BB.BB',
-         '......'],
+        # Frame 0: patrol stance (30 rows)
+        ['.MMMM.',  #  0  hood top
+         'MMMMMM',  #  1  hood
+         'MM..MM',  #  2  visor eyes
+         'MMMMMM',  #  3
+         '.MMMM.',  #  4  face mask
+         '..MM..',  #  5  neck
+         'MMMMMM',  #  6  cape/shoulders
+         'MMMMMM',  #  7  upper torso
+         'YM..MY',  #  8  energy accents
+         'MMMMMM',  #  9  chest
+         'MMMMMM',  # 10
+         'YM..MY',  # 11  accent band
+         'MMMMMM',  # 12  mid body
+         '..MM..',  # 13  waist
+         '.MMMM.',  # 14  hips
+         '.M..M.',  # 15
+         'MM..MM',  # 16  upper legs
+         '.M..M.',  # 17
+         '.M..M.',  # 18
+         '.M..M.',  # 19
+         '.M..M.',  # 20  knees
+         '.M..M.',  # 21
+         '.M..M.',  # 22  shins
+         '.M..M.',  # 23
+         '.M..M.',  # 24
+         '.M..M.',  # 25  ankles
+         '.B..B.',  # 26  boot top
+         '.B..B.',  # 27  boot
+         'BB..BB',  # 28  boot sole
+         '......'], # 29
+        # Frame 1: lunge, cape flying back (30 rows)
+        ['..MM..',  #  0
+         '.MMMM.',  #  1
+         'MMMMMM',  #  2
+         'MM..MM',  #  3  eyes
+         'MMMMMM',  #  4
+         '..MM..',  #  5  neck
+         'MMMMMM',  #  6
+         'MMMMMY',  #  7  cape swept back
+         'YM..MM',  #  8
+         'MMMMMM',  #  9
+         'MMMMMM',  # 10
+         'YMMMMM',  # 11  cape aura
+         '.MMMMM',  # 12
+         '..MMMM',  # 13  cape extends
+         '.MMMM.',  # 14
+         '.M..M.',  # 15  hips
+         'MM..MM',  # 16
+         '.M..M.',  # 17
+         '.M..M.',  # 18
+         '.M..M.',  # 19
+         '.M..M.',  # 20
+         '.M..M.',  # 21
+         '.M..M.',  # 22
+         '.M..M.',  # 23
+         '.M..M.',  # 24
+         '.M..M.',  # 25
+         '.BB.B.',  # 26  boots stagger
+         '.B..B.',  # 27
+         'BB..BB',  # 28
+         '......'], # 29
     ],
 
-    # ── Enemy bang: ! bright yellow exclamation ────────────────────────
+    # ── Enemy bang: giant ! sign, 3-cell, energetic pulsing ───────────
     'ENEMY_BANG': [
-        # Frame 0: normal
-        ['..YY..',
-         '..YY..',
-         '..YY..',
-         '..YY..',
-         '..YY..',
-         '..OO..',
-         '......',
-         '..YY..',
-         '..YY..',
-         '......'],
-        # Frame 1: flash (bigger)
-        ['.YYYY.',
-         '.YYYY.',
-         '..YY..',
-         '..YY..',
-         '..YY..',
-         '..OO..',
-         '......',
-         '.YYYY.',
-         '.YYYY.',
-         '......'],
+        # Frame 0: normal exclamation (30 rows)
+        ['..YY..',  #  0  stem top
+         '.YYYY.',  #  1
+         '..YY..',  #  2
+         '..YY..',  #  3
+         '..YY..',  #  4
+         '..YY..',  #  5
+         '..YY..',  #  6
+         '..YY..',  #  7
+         '..YY..',  #  8
+         '..YY..',  #  9
+         '..YY..',  # 10
+         '..YY..',  # 11
+         '..YY..',  # 12
+         '..YY..',  # 13
+         '..YY..',  # 14
+         '..YY..',  # 15
+         '..YY..',  # 16
+         '..YY..',  # 17
+         '..YY..',  # 18  stem bottom
+         '......',  # 19  gap
+         '......',  # 20
+         '..OO..',  # 21  dot top
+         '.OOOO.',  # 22
+         'OOOOOO',  # 23
+         'OOOOOO',  # 24
+         '.OOOO.',  # 25
+         '..OO..',  # 26  dot bottom
+         '......',  # 27
+         '......',  # 28
+         '......'], # 29
+        # Frame 1: flash pulse — wider stem, bright dot (30 rows)
+        ['.YYYY.',  #  0  wider pulse top
+         'YYYYYY',  #  1
+         '.YYYY.',  #  2
+         '..YY..',  #  3
+         '..YY..',  #  4
+         '..YY..',  #  5
+         '..YY..',  #  6
+         '..YY..',  #  7
+         '..YY..',  #  8
+         '..YY..',  #  9
+         '..YY..',  # 10
+         '..YY..',  # 11
+         '..YY..',  # 12
+         '..YY..',  # 13
+         '..YY..',  # 14
+         '..YY..',  # 15
+         '..YY..',  # 16
+         '..YY..',  # 17
+         '.YYYY.',  # 18  stem widens at base
+         '......',  # 19  gap
+         '......',  # 20
+         '.OOOO.',  # 21  wider dot
+         'OOOOOO',  # 22
+         'OOOOOO',  # 23
+         'OOOOOO',  # 24
+         'OOOOOO',  # 25
+         '.OOOO.',  # 26
+         '..OO..',  # 27
+         '......',  # 28
+         '......'], # 29
     ],
 
     # ── Weapon: f pickup, glowing yellow/orange ────────────────────────
