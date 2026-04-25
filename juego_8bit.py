@@ -35,7 +35,8 @@ CAM_VEL_N1  = 0.35            # scroll speed level 1
 CAM_VEL_N2  = 0.55            # scroll speed level 2 (faster)
 WORLD_W     = 300             # world width in chars
 BALA_VEL    = 4.0             # bullet speed
-BALA_TICKS  = 20              # bullet lifetime ticks
+BALA_TICKS      = 20              # bullet lifetime ticks
+EXPLOSION_RADIO = 4               # radio de daño al jugador (celdas)
 
 NUBE_FORMA  = ['  .--. ', ' (    )', "  '--' "]
 NUBE_W, NUBE_H = 7, 3
@@ -119,6 +120,17 @@ def explosion(x, y, color=7):
     for ch in ['*', '\xb0', 'o']:
         parts.append(Particula(x, y, ch, 0, 0, random.randint(3, 8), color))
     return parts
+
+def aplicar_splash(p, bx_world, by_world, partes):
+    """Daña al jugador si esta en el nucleo de la explosion (radio EXPLOSION_RADIO).
+    Solo causa daño si no tiene invincibilidad ni recarga activa."""
+    if (abs(p.x - bx_world) < EXPLOSION_RADIO and
+            abs(p.y - by_world) < EXPLOSION_RADIO and
+            p.inv == 0 and p.recarga == 0):
+        p.vidas -= 1
+        p.inv = 50   # invincibilidad temporal post-daño
+        partes += explosion(int(bx_world), int(by_world), color=1)
+
 
 def polvo_aterrizaje(x, y):
     """Pequenas particulas al aterrizar."""
@@ -592,12 +604,15 @@ def nivel1(stdscr):
                 jefe['hp'] -= 1
                 p.vy = FUERZA_SALTO
                 partes += explosion(ws(jefe['wx'] + 5), jefe['wy'], color=4)
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 puntos += 20
                 msg = '[BUFFER] HP:{}  +20pts'.format(jefe['hp']); msg_t = 50
                 if jefe['hp'] <= 0:
                     jefe['vivo'] = False
                     partes += explosion(ws(jefe['wx'] + 4), jefe['wy'], color=6)
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     partes += explosion(ws(jefe['wx'] + 6), jefe['wy'] - 1, color=1)
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     msg = '\xa1[BUFFER] DESTRUIDO! Avanzando...'; msg_t = 90
 
         # Transicion al nivel 2 cuando boss muerto y no quedan enemigos regulares
@@ -621,11 +636,11 @@ def nivel1(stdscr):
 
             # Remove if lifetime expired or off-screen
             bsx = ws(b['wx'])
-            if b['vida'] <= 0:
-                if 0 <= bsx < ANCHO:
-                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
-                continue
-            if bsx < 0 or bsx >= ANCHO:
+            # Explotar al expirar o salir de pantalla
+            if b['vida'] <= 0 or bsx < 0 or bsx >= ANCHO:
+                edge_x = max(0, min(ANCHO - 1, bsx))
+                partes += explosion(edge_x, b['wy'])
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 continue
 
             hit = False
@@ -633,6 +648,7 @@ def nivel1(stdscr):
             for e in [x for x in enemigos if x['vivo']]:
                 if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
                     partes += explosion(bsx, b['wy'])
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     e['vivo'] = False
                     puntos += 10
                     msg = '\xa1PROCESO ELIMINADO! +10'; msg_t = 40
@@ -644,12 +660,15 @@ def nivel1(stdscr):
                         abs(b['wy'] - jefe['wy']) < 2):
                     jefe['hp'] -= 1
                     partes += explosion(bsx, b['wy'], color=4)
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     puntos += 20
                     msg = '[BUFFER] HP:{}  +20pts'.format(jefe['hp']); msg_t = 50
                     if jefe['hp'] <= 0:
                         jefe['vivo'] = False
                         partes += explosion(ws(jefe['wx'] + 4), jefe['wy'], color=6)
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
                         partes += explosion(ws(jefe['wx'] + 6), jefe['wy'] - 1, color=1)
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
                         msg = '\xa1[BUFFER] DESTRUIDO! Avanzando...'; msg_t = 90
                     hit = True
             # Colision con plataforma
@@ -657,6 +676,7 @@ def nivel1(stdscr):
                 for (x1, x2, py) in plats:
                     if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
                         partes += explosion(bsx, b['wy'])
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
                         hit = True
                         break
 
@@ -945,6 +965,7 @@ def nivel2(stdscr):
                 malware['hp'] -= 1
                 p.vy = FUERZA_SALTO
                 partes += explosion(ws(malware['wx']) + 4, malware['wy'], color=4)
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 puntos += 30
                 msg = '\xa1MALWARE DA\xd1ADO! HP:{}  +30pts'.format(malware['hp']); msg_t = 60
                 if malware['hp'] <= 0:
@@ -982,11 +1003,11 @@ def nivel2(stdscr):
             b['wx'] += b['vx']
             b['vida'] -= 1
             bsx = ws(b['wx'])
-            if b['vida'] <= 0:
-                if 0 <= bsx < ANCHO:
-                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
-                continue
-            if bsx < 0 or bsx >= ANCHO:
+            # Explotar al expirar o salir de pantalla
+            if b['vida'] <= 0 or bsx < 0 or bsx >= ANCHO:
+                edge_x = max(0, min(ANCHO - 1, bsx))
+                partes += explosion(edge_x, b['wy'])
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 continue
 
             hit = False
@@ -994,6 +1015,7 @@ def nivel2(stdscr):
             for e in [x for x in enemigos if x['vivo'] and x['tipo'] == '\xa7']:
                 if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
                     partes += explosion(bsx, b['wy'])
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     e['vivo'] = False
                     puntos += 15
                     msg = '\xa1\xa7 ELIMINADO! +15'; msg_t = 40
@@ -1005,6 +1027,7 @@ def nivel2(stdscr):
                         abs(b['wy'] - malware['wy']) < 3):
                     malware['hp'] -= 1
                     partes += explosion(bsx, b['wy'], color=4)
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     puntos += 30
                     msg = '\xa1MALWARE DA\xd1ADO! HP:{}  +30pts'.format(malware['hp']); msg_t = 60
                     if malware['hp'] <= 0:
@@ -1020,6 +1043,7 @@ def nivel2(stdscr):
                 for (x1, x2, py) in plats:
                     if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
                         partes += explosion(bsx, b['wy'])
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
                         hit = True
                         break
             if not hit:
@@ -1321,12 +1345,14 @@ def nivel3(stdscr):
                     abs(p.y - jefe['wy']) < 2):
                 jefe['hp'] -= 1; p.vy = FUERZA_SALTO
                 partes += explosion(ws(jefe['wx'] + 4), jefe['wy'], color=1)
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 puntos += 30
                 msg = '[FIREWALL] HP:{}  +30pts'.format(jefe['hp']); msg_t = 50
                 if jefe['hp'] <= 0:
                     jefe['vivo'] = False
                     for dx in range(-3, 4):
                         partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'], color=random.choice([1, 7]))
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
                     msg = '\xa1[FIREWALL] DESTRUIDO!'; msg_t = 90
 
         live_reg = [e for e in enemigos if e.get('vivo') and e['tipo'] in ('%', '\xa7')]
@@ -1346,16 +1372,17 @@ def nivel3(stdscr):
         for b in balas:
             b['wx'] += b['vx']; b['vida'] -= 1
             bsx = ws(b['wx'])
-            if b['vida'] <= 0:
-                if 0 <= bsx < ANCHO:
-                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
-                continue
-            if bsx < 0 or bsx >= ANCHO:
+            # Explotar al expirar o salir de pantalla
+            if b['vida'] <= 0 or bsx < 0 or bsx >= ANCHO:
+                edge_x = max(0, min(ANCHO - 1, bsx))
+                partes += explosion(edge_x, b['wy'])
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 continue
             hit = False
             for e in [x for x in enemigos if x.get('vivo')]:
                 if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
                     partes += explosion(bsx, b['wy']); e['vivo'] = False
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     puntos += 10; msg = '\xa1ELIMINADO! +10'; msg_t = 40; hit = True; break
             if not hit and jefe['vivo']:
                 if abs(b['wx'] - jefe['wx']) < 10 and abs(b['wy'] - jefe['wy']) < 2:
@@ -1365,12 +1392,14 @@ def nivel3(stdscr):
                         jefe['vivo'] = False
                         for dx in range(-3, 4):
                             partes += explosion(ws(jefe['wx']) + 4 + dx, jefe['wy'], color=random.choice([1, 7]))
+                            aplicar_splash(p, b['wx'], b['wy'], partes)
                         msg = '\xa1[FIREWALL] DESTRUIDO!'; msg_t = 90
                     hit = True
             if not hit:
                 for (x1, x2, py) in plats:
                     if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
                         partes += explosion(bsx, b['wy']); hit = True; break
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
             if not hit:
                 SPR.draw_sprite(stdscr._screen, 'BULLET', tick % 2, bsx * CELL_W, int(b['wy']) * CELL_H)
                 balas_vivas.append(b)
@@ -1626,6 +1655,7 @@ def nivel4(stdscr):
                     abs(p.x - jefe['wx']) < BOSS_W and abs(p.y - jefe['wy']) < 2):
                 jefe['hp'] -= 1; p.vy = FUERZA_SALTO
                 partes += explosion(ws(jefe['wx']) + 4, jefe['wy'], color=4)
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 puntos += 40
                 msg = '\xa1KERNEL_0 DA\xd1ADO! HP:{}  +40pts'.format(jefe['hp']); msg_t = 60
                 if jefe['hp'] <= 0:
@@ -1669,16 +1699,17 @@ def nivel4(stdscr):
         for b in balas:
             b['wx'] += b['vx']; b['vida'] -= 1
             bsx = ws(b['wx'])
-            if b['vida'] <= 0:
-                if 0 <= bsx < ANCHO:
-                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
-                continue
-            if bsx < 0 or bsx >= ANCHO:
+            # Explotar al expirar o salir de pantalla
+            if b['vida'] <= 0 or bsx < 0 or bsx >= ANCHO:
+                edge_x = max(0, min(ANCHO - 1, bsx))
+                partes += explosion(edge_x, b['wy'])
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 continue
             hit = False
             for e in [x for x in enemigos if x.get('vivo') and x['tipo'] == '\xa7']:
                 if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
                     partes += explosion(bsx, b['wy']); e['vivo'] = False
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     puntos += 15; msg = '\xa1ELIMINADO! +15'; msg_t = 40; hit = True; break
             if not hit and jefe['vivo']:
                 if abs(b['wx'] - jefe['wx']) < BOSS_W and abs(b['wy'] - jefe['wy']) < 3:
@@ -1695,6 +1726,7 @@ def nivel4(stdscr):
                 for (x1, x2, py) in plats:
                     if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
                         partes += explosion(bsx, b['wy']); hit = True; break
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
             if not hit:
                 SPR.draw_sprite(stdscr._screen, 'BULLET', tick % 2, bsx * CELL_W, int(b['wy']) * CELL_H)
                 balas_vivas.append(b)
@@ -1977,6 +2009,7 @@ def nivel5(stdscr):
                     abs(p.x - jefe['wx']) < 8 and abs(p.y - jefe['wy']) < 3):
                 jefe['hp'] -= 1; p.vy = FUERZA_SALTO
                 partes += explosion(ws(jefe['wx']) + 4, jefe['wy'], color=4)
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 puntos += 50
                 msg = '\xa1\xa7KERNEL\xa7 DA\xd1ADO! HP:{}  +50pts'.format(jefe['hp']); msg_t = 60
                 if jefe['hp'] <= 0:
@@ -2021,16 +2054,17 @@ def nivel5(stdscr):
         for b in balas:
             b['wx'] += b['vx']; b['vida'] -= 1
             bsx = ws(b['wx'])
-            if b['vida'] <= 0:
-                if 0 <= bsx < ANCHO:
-                    partes += [Particula(bsx, b['wy'], '.', 0, 0, 3, 4)]
-                continue
-            if bsx < 0 or bsx >= ANCHO:
+            # Explotar al expirar o salir de pantalla
+            if b['vida'] <= 0 or bsx < 0 or bsx >= ANCHO:
+                edge_x = max(0, min(ANCHO - 1, bsx))
+                partes += explosion(edge_x, b['wy'])
+                aplicar_splash(p, b['wx'], b['wy'], partes)
                 continue
             hit = False
             for e in [x for x in enemigos if x.get('vivo') and x['tipo'] in ('\xa7', '~')]:
                 if abs(b['wx'] - e['wx']) < 2 and abs(b['wy'] - e['wy']) < 2:
                     partes += explosion(bsx, b['wy'])
+                    aplicar_splash(p, b['wx'], b['wy'], partes)
                     if e['tipo'] == '~':
                         e['hp'] = e.get('hp', 1) - 1
                         if e['hp'] <= 0:
@@ -2053,6 +2087,7 @@ def nivel5(stdscr):
                 for (x1, x2, py) in plats:
                     if x1 <= int(b['wx']) < x2 and b['wy'] >= py:
                         partes += explosion(bsx, b['wy']); hit = True; break
+                        aplicar_splash(p, b['wx'], b['wy'], partes)
             if not hit:
                 SPR.draw_sprite(stdscr._screen, 'BULLET', tick % 2, bsx * CELL_W, int(b['wy']) * CELL_H)
                 balas_vivas.append(b)
