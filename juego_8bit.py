@@ -391,6 +391,41 @@ def animacion_muerte(stdscr, p, suelo):
         stdscr.refresh()
         time.sleep(0.05)
 
+def animacion_muerte_lava(stdscr, p):
+    """Muerte temática: el personaje se quema y hunde en la lava."""
+    sink_y = p.y  # posición Y que va bajando (hundiéndose)
+    for frame in range(45):
+        stdscr.clear()
+        h, w = stdscr.getmaxyx()
+        # Fondo de lava parpadeante
+        lava_chars = ['\u2593', '\u2592', '\u2591', '~', '*']
+        for lx in range(0, min(w, 68)):
+            col = curses.color_pair(1) if (lx + frame) % 3 < 2 else curses.color_pair(4)
+            safestr(stdscr, h - 2, lx, random.choice(lava_chars), col)
+            safestr(stdscr, h - 1, lx, '\u2593', curses.color_pair(1))
+        # Mensaje parpadeante
+        msg = '!  \xa1TE QUEMASTE EN LA LAVA!  !' if frame % 6 < 3 else \
+              '   \xa1TE QUEMASTE EN LA LAVA!   '
+        safestr(stdscr, h // 2 - 4, max(0, w // 2 - len(msg) // 2),
+                msg, curses.color_pair(1) | curses.A_BOLD)
+        # Personaje hundiéndose
+        sink_y = p.y + frame * 0.35
+        fire_chars = ['/\\', '\\/','*', '~', '\xb0', 'X']
+        fire_cols  = [1, 4, 4, 6, 7, 1]
+        for i, (fc, fco) in enumerate(zip(fire_chars[:3], fire_cols[:3])):
+            fy = int(sink_y) - 2 + i
+            fx = int(p.x) + random.randint(-1, 1)
+            safestr(stdscr, fy, fx, fc, curses.color_pair(fco))
+        # Chispas de lava alrededor
+        for _ in range(frame // 5 + 3):
+            sx = int(p.x) + random.randint(-6, 6)
+            sy = int(sink_y) + random.randint(-2, 2)
+            sc = random.choice(['*', '\xb0', '+', '~'])
+            scol = random.choice([1, 4, 6])
+            safestr(stdscr, sy, sx, sc, curses.color_pair(scol))
+        stdscr.refresh()
+        time.sleep(0.04)
+
 # ─────────────────────────────────────────────────
 #  CARA DE JEFES
 # ─────────────────────────────────────────────────
@@ -835,6 +870,10 @@ def nivel1(stdscr):
 #  NIVEL 2 — Nucleo Corrupto
 # ─────────────────────────────────────────────────
 def nivel2(stdscr):
+    GRAV_N2  = 0.22   # gravedad local más suave para saltos entre plataformas
+    SALTO_N2 = -3.0   # salto más potente
+    VEL_WALK = 1.3    # caminar
+    VEL_RUN  = 2.1    # correr (shift)
     curses.set_bg_color(30, 10, 40)
     SUELO_ALTO = ALTO      # falling past this = death
     cam_x = 0.0
@@ -955,7 +994,7 @@ def nivel2(stdscr):
                     if p.vidas <= 0:
                         p.x = float(ws(p.x))
                         p.morir()
-                        animacion_muerte(stdscr, p, ALTO)
+                        animacion_muerte_lava(stdscr, p)
                         return 'game_over'
                     msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
             vivos.append(e)
@@ -986,7 +1025,7 @@ def nivel2(stdscr):
                 if p.vidas <= 0:
                     p.x = float(ws(p.x))
                     p.morir()
-                    animacion_muerte(stdscr, p, ALTO)
+                    animacion_muerte_lava(stdscr, p)
                     return 'game_over'
         enemigos[:] = [e for e in enemigos if e.get('vivo', True)]
 
@@ -1040,7 +1079,7 @@ def nivel2(stdscr):
                         if p.vidas <= 0:
                             p.x = float(ws(p.x))
                             p.morir()
-                            animacion_muerte(stdscr, p, ALTO)
+                            animacion_muerte_lava(stdscr, p)
                             return 'game_over'
                     continue  # projectile consumed
                 activos.append(pr)
@@ -1138,19 +1177,19 @@ def nivel2(stdscr):
         keys_pg = pygame.key.get_pressed()
         if keys_pg[pygame.K_RIGHT]:
             p.dir = 1
-            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
-            if vel > 1.5:
+            vel = VEL_RUN if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else VEL_WALK
+            if vel > VEL_WALK:
                 p.corriendo = True
             p.x = min(p.x + vel, float(WORLD_W - 1))
         elif keys_pg[pygame.K_LEFT]:
             p.dir = -1
-            vel = 2.7 if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else 1.5
-            if vel > 1.5:
+            vel = VEL_RUN if (keys_pg[pygame.K_LSHIFT] or keys_pg[pygame.K_RSHIFT]) else VEL_WALK
+            if vel > VEL_WALK:
                 p.corriendo = True
             p.x = max(p.x - vel, cam_x + 2.0)
         key = stdscr.getch()
         if key == ord(' ') and p.suelo:
-            p.vy = FUERZA_SALTO; p.vx = p.dir * 0.9; p.suelo = False
+            p.vy = SALTO_N2; p.vx = p.dir * 0.5; p.suelo = False
             partes += [Particula(ws(p.x), p.y + 1, random.choice(['`', "'"]),
                                   random.uniform(-0.4, 0.4), 0.1, 6, 4)
                        for _ in range(4)]
@@ -1164,10 +1203,15 @@ def nivel2(stdscr):
             return 'quit'
 
         # Fisica
-        prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
+        prev_y = p.y; p.vy += GRAV_N2; p.y += p.vy
         if not p.suelo:
             p.x = max(cam_x + 2.0, min(float(WORLD_W - 1), p.x + p.vx))
         p.suelo = False
+        # Fricción horizontal en plataforma
+        if p.suelo and abs(p.vx) > 0.05:
+            p.vx *= 0.75
+        elif p.suelo:
+            p.vx = 0.0
 
         if p.y < TECHO:
             p.y, p.vy = float(TECHO), 0.0
@@ -1176,12 +1220,12 @@ def nivel2(stdscr):
             if p.vidas <= 0:
                 p.x = float(ws(p.x))
                 p.morir()
-                animacion_muerte(stdscr, p, ALTO)
+                animacion_muerte_lava(stdscr, p)
                 return 'game_over'
             p.x = cam_x + 3.0
             p.y, p.vy, p.vx, p.suelo = 18.0, 0.0, 0.0, True
             partes += explosion(ws(p.x), ALTO, color=7)
-            msg = '\xa1CA\xcfSTE AL ABISMO! {}♥'.format(p.vidas); msg_t = 50
+            msg = '\xa1LAVA! -{} HP \u2665{}'.format(1, p.vidas); msg_t = 50
         elif p.vy >= 0:
             pc_y = plat_col(prev_y, p.y, p.x, plats)
             if pc_y is not None:
