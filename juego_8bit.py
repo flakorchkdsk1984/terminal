@@ -1339,6 +1339,41 @@ def nivel2(stdscr):
             safestr(stdscr, iy, ws(p.x) + random.choice([-1, 1]),
                     aura_ch, curses.color_pair(1))
 
+        # Lanzallamas (tecla X mantenida)
+        keys_pg_draw = pygame.key.get_pressed()
+        if keys_pg_draw[pygame.K_x] and p.armado:
+            p.llamas = True
+            p.llama_t += 1
+            dir_sign = p.dir
+            for dist in range(1, 21):
+                fire_wx = p.x + dist * dir_sign
+                fire_sx = ws(fire_wx)
+                if fire_sx < 0 or fire_sx >= ANCHO:
+                    break
+                fire_h = (dist // 5) + 1
+                for row_off in range(fire_h):
+                    fy = int(p.y) - row_off
+                    if fy < 0:
+                        continue
+                    ch = random.choice(['~', '^', '*', '\xb0', '`', ',', 'v', '|'])
+                    if dist < 5:
+                        col = random.choice([curses.color_pair(1), curses.color_pair(7)])
+                    elif dist < 10:
+                        col = random.choice([curses.color_pair(7), curses.color_pair(4)])
+                    elif dist < 15:
+                        col = random.choice([curses.color_pair(4), curses.color_pair(2)])
+                    else:
+                        col = random.choice([curses.color_pair(2), curses.color_pair(3)])
+                    safestr(stdscr, fy, fire_sx, ch, col | curses.A_BOLD)
+                    for e in [x for x in enemigos if x.get('vivo', False)]:
+                        if int(e['wx'] - cam_x) == fire_sx and int(e['wy']) == fy:
+                            e['vivo'] = False
+                            puntos += 5
+                            partes += explosion(fire_sx, fy, color=7)
+        else:
+            p.llamas = False
+            p.llama_t = 0
+
         stdscr.refresh()
 
         # Input — nivel 2 permite mover en el aire
@@ -1777,6 +1812,41 @@ def nivel3(stdscr):
                     ws(p.x) + random.choice([-1, 1]),
                     random.choice(['*', '\xb0', '~']), curses.color_pair(1))
 
+        # Lanzallamas (tecla X mantenida)
+        keys_pg_draw = pygame.key.get_pressed()
+        if keys_pg_draw[pygame.K_x] and p.armado:
+            p.llamas = True
+            p.llama_t += 1
+            dir_sign = p.dir
+            for dist in range(1, 21):
+                fire_wx = p.x + dist * dir_sign
+                fire_sx = ws(fire_wx)
+                if fire_sx < 0 or fire_sx >= ANCHO:
+                    break
+                fire_h = (dist // 5) + 1
+                for row_off in range(fire_h):
+                    fy = int(p.y) - row_off
+                    if fy < 0:
+                        continue
+                    ch = random.choice(['~', '^', '*', '\xb0', '`', ',', 'v', '|'])
+                    if dist < 5:
+                        col = random.choice([curses.color_pair(1), curses.color_pair(7)])
+                    elif dist < 10:
+                        col = random.choice([curses.color_pair(7), curses.color_pair(4)])
+                    elif dist < 15:
+                        col = random.choice([curses.color_pair(4), curses.color_pair(2)])
+                    else:
+                        col = random.choice([curses.color_pair(2), curses.color_pair(3)])
+                    safestr(stdscr, fy, fire_sx, ch, col | curses.A_BOLD)
+                    for e in [x for x in enemigos if x.get('vivo', False)]:
+                        if int(e['wx'] - cam_x) == fire_sx and int(e['wy']) == fy:
+                            e['vivo'] = False
+                            puntos += 5
+                            partes += explosion(fire_sx, fy, color=7)
+        else:
+            p.llamas = False
+            p.llama_t = 0
+
         stdscr.refresh()
 
         p.corriendo = False
@@ -2105,6 +2175,41 @@ def nivel4(stdscr):
         if p.recarga > 0 and tick % 2 == 0:
             safestr(stdscr, iy, ws(p.x) + random.choice([-1, 1]),
                     random.choice(['*', '\xb0', '+']), curses.color_pair(1))
+
+        # Lanzallamas (tecla X mantenida)
+        keys_pg_draw = pygame.key.get_pressed()
+        if keys_pg_draw[pygame.K_x] and p.armado:
+            p.llamas = True
+            p.llama_t += 1
+            dir_sign = p.dir
+            for dist in range(1, 21):
+                fire_wx = p.x + dist * dir_sign
+                fire_sx = ws(fire_wx)
+                if fire_sx < 0 or fire_sx >= ANCHO:
+                    break
+                fire_h = (dist // 5) + 1
+                for row_off in range(fire_h):
+                    fy = int(p.y) - row_off
+                    if fy < 0:
+                        continue
+                    ch = random.choice(['~', '^', '*', '\xb0', '`', ',', 'v', '|'])
+                    if dist < 5:
+                        col = random.choice([curses.color_pair(1), curses.color_pair(7)])
+                    elif dist < 10:
+                        col = random.choice([curses.color_pair(7), curses.color_pair(4)])
+                    elif dist < 15:
+                        col = random.choice([curses.color_pair(4), curses.color_pair(2)])
+                    else:
+                        col = random.choice([curses.color_pair(2), curses.color_pair(3)])
+                    safestr(stdscr, fy, fire_sx, ch, col | curses.A_BOLD)
+                    for e in [x for x in enemigos if x.get('vivo', False)]:
+                        if int(e['wx'] - cam_x) == fire_sx and int(e['wy']) == fy:
+                            e['vivo'] = False
+                            puntos += 5
+                            partes += explosion(fire_sx, fy, color=7)
+        else:
+            p.llamas = False
+            p.llama_t = 0
 
         stdscr.refresh()
 
@@ -2466,6 +2571,41 @@ def nivel5(stdscr):
         if p.recarga > 0 and tick % 2 == 0:
             safestr(stdscr, iy, ws(p.x) + random.choice([-1, 1]),
                     random.choice(['*', '\xb0', '+']), curses.color_pair(1))
+
+        # Lanzallamas (tecla X mantenida)
+        keys_pg_draw = pygame.key.get_pressed()
+        if keys_pg_draw[pygame.K_x] and p.armado:
+            p.llamas = True
+            p.llama_t += 1
+            dir_sign = p.dir
+            for dist in range(1, 21):
+                fire_wx = p.x + dist * dir_sign
+                fire_sx = ws(fire_wx)
+                if fire_sx < 0 or fire_sx >= ANCHO:
+                    break
+                fire_h = (dist // 5) + 1
+                for row_off in range(fire_h):
+                    fy = int(p.y) - row_off
+                    if fy < 0:
+                        continue
+                    ch = random.choice(['~', '^', '*', '\xb0', '`', ',', 'v', '|'])
+                    if dist < 5:
+                        col = random.choice([curses.color_pair(1), curses.color_pair(7)])
+                    elif dist < 10:
+                        col = random.choice([curses.color_pair(7), curses.color_pair(4)])
+                    elif dist < 15:
+                        col = random.choice([curses.color_pair(4), curses.color_pair(2)])
+                    else:
+                        col = random.choice([curses.color_pair(2), curses.color_pair(3)])
+                    safestr(stdscr, fy, fire_sx, ch, col | curses.A_BOLD)
+                    for e in [x for x in enemigos if x.get('vivo', False)]:
+                        if int(e['wx'] - cam_x) == fire_sx and int(e['wy']) == fy:
+                            e['vivo'] = False
+                            puntos += 5
+                            partes += explosion(fire_sx, fy, color=7)
+        else:
+            p.llamas = False
+            p.llama_t = 0
 
         stdscr.refresh()
 
