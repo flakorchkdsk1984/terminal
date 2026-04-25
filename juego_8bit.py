@@ -546,7 +546,7 @@ def dibujar_malware(stdscr, smx, wy, hp, tick):
 #  NIVEL 1 — Terminal del Viento
 # ─────────────────────────────────────────────────
 def nivel1(stdscr):
-    curses.set_bg_color(10, 10, 40)
+    curses.set_bg_color(0, 0, 100)
     SUELO = 18
     cam_x = 0.0
 
@@ -1043,7 +1043,7 @@ def nivel2(stdscr):
     SALTO_N2 = -3.0   # salto más potente
     VEL_WALK = 1.3    # caminar
     VEL_RUN  = 2.1    # correr (shift)
-    curses.set_bg_color(5, 30, 5)
+    curses.set_bg_color(0, 80, 20)
     SUELO_ALTO = ALTO      # falling past this = death
     cam_x = 0.0
 
@@ -1488,7 +1488,7 @@ def pantalla_transicion(stdscr, nivel_num, titulo):
 #  NIVEL 3 — Firewall Infernal
 # ─────────────────────────────────────────────────
 def nivel3(stdscr):
-    curses.set_bg_color(35, 30, 0)
+    curses.set_bg_color(90, 80, 0)
     SUELO = 16
     world_w = 320
     cam_vel = 0.55
@@ -1912,7 +1912,7 @@ def nivel3(stdscr):
 #  NIVEL 4 — RAM Corrupta
 # ─────────────────────────────────────────────────
 def nivel4(stdscr):
-    curses.set_bg_color(45, 18, 0)
+    curses.set_bg_color(120, 50, 0)
     SUELO_ALTO = ALTO
     world_w = 350
     cam_vel = 0.65
@@ -2274,7 +2274,7 @@ def nivel4(stdscr):
 #  NIVEL 5 — Kernel del Caos (final)
 # ─────────────────────────────────────────────────
 def nivel5(stdscr):
-    curses.set_bg_color(60, 0, 0)
+    curses.set_bg_color(130, 0, 0)
     SUELO_ALTO = ALTO
     world_w = 400
     cam_vel = 0.7
