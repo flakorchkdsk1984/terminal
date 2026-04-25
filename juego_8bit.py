@@ -1094,7 +1094,7 @@ def nivel2(stdscr):
             arrow = '\u2192' if e['wx'] < p.x else '\u2190'
             sex = ws(e['wx'])
             if 0 <= sex < ANCHO - 1:
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 if p.recarga > 0:
                     e['vivo'] = False
@@ -1130,7 +1130,7 @@ def nivel2(stdscr):
         for e in [x for x in enemigos if x['tipo'] == '!']:
             sex = ws(e['wx'])
             if 0 <= sex < ANCHO:
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 p.vidas -= 1; p.inv = 80
                 e['vivo'] = False
@@ -1575,19 +1575,19 @@ def nivel3(stdscr):
                     e['vx'] *= -1
                 sex = ws(e['wx'])
                 if 0 <= sex < ANCHO:
-                    SPR.draw_sprite(stdscr._screen, 'ENEMY_ZOMBIE', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_ZOMBIE', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             elif t == '\xa7':
                 if tick % 3 == 0:
                     e['wx'] += 0.7 if e['wx'] < p.x else -0.7
                 sex = ws(e['wx'])
                 if 0 <= sex < ANCHO - 1:
-                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             elif t == '!':
                 e['wx'] += e.get('vx', -1.3)
                 sex = ws(e['wx'])
                 if sex < 0 or sex >= ANCHO:
                     continue
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             sex = ws(e['wx'])
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0 and not p.muerto:
                 if t == '!':
@@ -1883,13 +1883,13 @@ def nivel4(stdscr):
                     e['wx'] += 0.7 if e['wx'] < p.x else -0.7
                 sex = ws(e['wx'])
                 if 0 <= sex < ANCHO - 1:
-                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             elif t == '!':
                 e['wx'] += e.get('vx', -1.0)
                 sex = ws(e['wx'])
                 if sex < 0 or sex >= ANCHO:
                     continue
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 if p.recarga > 0:
                     e['vivo'] = False
@@ -1916,7 +1916,7 @@ def nivel4(stdscr):
         for e in [x for x in enemigos if x.get('tipo') == '!' and x.get('vivo', False)]:
             sex = ws(e['wx'])
             if 0 <= sex < ANCHO:
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 p.vidas -= 1; p.inv = 80; e['vivo'] = False
                 if p.vidas <= 0:
@@ -2215,7 +2215,7 @@ def nivel5(stdscr):
                     e['wx'] += 0.8 if e['wx'] < p.x else -0.8
                 sex = ws(e['wx'])
                 if 0 <= sex < ANCHO - 1:
-                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                    SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             elif t == '~':
                 # Glitch: random movement
                 if tick % 3 == 0:
@@ -2232,7 +2232,7 @@ def nivel5(stdscr):
                 sex = ws(e['wx'])
                 if sex < 0 or sex >= ANCHO:
                     continue
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
 
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 if p.recarga > 0:
@@ -2268,7 +2268,7 @@ def nivel5(stdscr):
         for e in [x for x in enemigos if x.get('tipo') == '!' and x.get('vivo', False)]:
             sex = ws(e['wx'])
             if 0 <= sex < ANCHO:
-                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 2) * CELL_H)
+                SPR.draw_sprite(stdscr._screen, 'ENEMY_BANG', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             if abs(p.x - e['wx']) < 2 and abs(p.y - e['wy']) < 2 and p.inv == 0:
                 p.vidas -= 1; p.inv = 80; e['vivo'] = False
                 if p.vidas <= 0:
