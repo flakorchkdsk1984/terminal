@@ -611,15 +611,15 @@ def nivel1(stdscr):
                 jefe['hp'] -= 1
                 p.vy = FUERZA_SALTO
                 partes += explosion(ws(jefe['wx'] + 5), jefe['wy'], color=4)
-                aplicar_splash(p, b['wx'], b['wy'], partes)
+                aplicar_splash(p, jefe['wx'] + 5, jefe['wy'], partes)
                 puntos += 20
                 msg = '[BUFFER] HP:{}  +20pts'.format(jefe['hp']); msg_t = 50
                 if jefe['hp'] <= 0:
                     jefe['vivo'] = False
                     partes += explosion(ws(jefe['wx'] + 4), jefe['wy'], color=6)
-                    aplicar_splash(p, b['wx'], b['wy'], partes)
+                    aplicar_splash(p, jefe['wx'] + 4, jefe['wy'], partes)
                     partes += explosion(ws(jefe['wx'] + 6), jefe['wy'] - 1, color=1)
-                    aplicar_splash(p, b['wx'], b['wy'], partes)
+                    aplicar_splash(p, jefe['wx'] + 6, jefe['wy'] - 1, partes)
                     msg = '\xa1[BUFFER] DESTRUIDO! Avanzando...'; msg_t = 90
 
         # Transicion al nivel 2 cuando boss muerto y no quedan enemigos regulares
