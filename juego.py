@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════════╗
-║         TERMINAL CORRUPTA  v0.3-beta              ║
+║         TERMINAL CORRUPTA  v0.1-alfa              ║
 ║         by chkdsk                                ║
 ╚══════════════════════════════════════════════════╝
 """
@@ -16,7 +16,7 @@ GRAVEDAD     = 0.28
 FUERZA_SALTO = -2.5
 TECHO        = 2
 RECARGA_MAX  = 120
-FPS          = 0.045          # ~22 fps
+FPS          = 0.033          # ~30 fps
 
 CAM_VEL_N1  = 0.35            # scroll speed level 1
 CAM_VEL_N2  = 0.55            # scroll speed level 2 (faster)
@@ -304,7 +304,7 @@ def pantalla_intro(stdscr):
                 max(0, w // 2 - len(pulso) // 2), pulso,
                 curses.color_pair(4) | curses.A_BOLD)
 
-        creditos = "by  c h k d s k   — Terminal Corrupta v0.3-beta"
+        creditos = "by  c h k d s k   — Terminal Corrupta v0.1-alfa"
         safestr(stdscr, h - 2, max(0, w // 2 - len(creditos) // 2), creditos,
                 curses.color_pair(8))
 

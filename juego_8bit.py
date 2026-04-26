@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════════╗
-║         TERMINAL CORRUPTA  v0.3-beta                  ║
+║         TERMINAL CORRUPTA  v0.1-alfa                  ║
 ║         by chkdsk                                ║
 ╚══════════════════════════════════════════════════╝
 """
@@ -29,7 +29,7 @@ GRAVEDAD     = 0.28
 FUERZA_SALTO = -2.5
 TECHO        = 2
 RECARGA_MAX  = 120
-FPS          = 0.045          # ~22 fps
+FPS          = 0.033          # ~30 fps
 
 CAM_VEL_N1  = 0.35            # scroll speed level 1
 CAM_VEL_N2  = 0.55            # scroll speed level 2 (faster)
@@ -408,7 +408,7 @@ def pantalla_intro(stdscr):
                 max(0, w // 2 - len(pulso) // 2), pulso,
                 curses.color_pair(4) | curses.A_BOLD)
 
-        creditos = "by  c h k d s k   — Terminal Corrupta v0.3-beta"
+        creditos = "by  c h k d s k   — Terminal Corrupta v0.1-alfa"
         safestr(stdscr, h - 2, max(0, w // 2 - len(creditos) // 2), creditos,
                 curses.color_pair(8))
 
@@ -719,6 +719,19 @@ def nivel1(stdscr):
                 e['wx'] += e['vx']
                 if e['wx'] <= 0 or e['wx'] >= WORLD_W - 1:
                     e['vx'] *= -1
+                # Salto ocasional
+                e['jump_cd'] = e.get('jump_cd', 0) - 1
+                if e['jump_cd'] <= 0 and e.get('en_suelo', True):
+                    e['vy'] = random.uniform(-1.8, -1.2)
+                    e['en_suelo'] = False
+                    e['jump_cd'] = random.randint(60, 120)
+                if not e.get('en_suelo', True):
+                    e['vy'] = e.get('vy', 0) + GRAVEDAD * 0.7
+                    e['wy'] += e['vy']
+                    if e['wy'] >= SUELO:
+                        e['wy'] = float(SUELO)
+                        e['vy'] = 0.0
+                        e['en_suelo'] = True
                 ch = '>' if e['vx'] > 0 else '<'
             elif t == '#':
                 e['vy'] += GRAVEDAD * 0.8
@@ -758,7 +771,7 @@ def nivel1(stdscr):
                         p.x = float(ws(p.x))
                         p.morir()
                         animacion_muerte(stdscr, p, SUELO)
-                        return 'game_over'
+                        return ('game_over', puntos)
                     continue  # projectile is consumed
                 elif p.recarga > 0:
                     e['vivo'] = False
@@ -776,7 +789,7 @@ def nivel1(stdscr):
                         p.x = float(ws(p.x))
                         p.morir()
                         animacion_muerte(stdscr, p, SUELO)
-                        return 'game_over'
+                        return ('game_over', puntos)
             vivos.append(e)
         enemigos[:] = vivos
 
@@ -831,7 +844,7 @@ def nivel1(stdscr):
                 for pt in partes:
                     pt.update(); pt.draw(stdscr)
                 stdscr.refresh(); time.sleep(0.05)
-            return 'nivel_sig'
+            return ('nivel_sig', puntos)
 
         # Balas del jugador
         balas_vivas = []
@@ -997,7 +1010,7 @@ def nivel1(stdscr):
         elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
-            return 'quit'
+            return ('quit', puntos)
 
         # Fisica
         prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
@@ -1039,8 +1052,8 @@ def nivel1(stdscr):
 #  NIVEL 2 — Nucleo Corrupto
 # ─────────────────────────────────────────────────
 def nivel2(stdscr):
-    GRAV_N2  = 0.22   # gravedad local más suave para saltos entre plataformas
-    SALTO_N2 = -3.0   # salto más potente
+    GRAV_N2  = GRAVEDAD       # igual que nivel 1
+    SALTO_N2 = FUERZA_SALTO  # igual que nivel 1
     VEL_WALK = 1.3    # caminar
     VEL_RUN  = 2.1    # correr (shift)
     curses.set_bg_color(0, 80, 20)
@@ -1164,7 +1177,7 @@ def nivel2(stdscr):
                         p.x = float(ws(p.x))
                         p.morir()
                         animacion_muerte_lava(stdscr, p)
-                        return 'game_over'
+                        return ('game_over', puntos)
                     msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
             vivos.append(e)
         enemigos[:] = vivos
@@ -1195,7 +1208,7 @@ def nivel2(stdscr):
                     p.x = float(ws(p.x))
                     p.morir()
                     animacion_muerte_lava(stdscr, p)
-                    return 'game_over'
+                    return ('game_over', puntos)
         enemigos[:] = [e for e in enemigos if e.get('vivo', True)]
 
         # §MALWARE§ — se mueve y dispara
@@ -1231,7 +1244,7 @@ def nivel2(stdscr):
                         partes += explosion(ws(malware['wx']) + 4 + dx,
                                             malware['wy'] + random.choice([-1, 0, 1]),
                                             color=random.choice([1, 4, 6, 7]))
-                    return 'nivel_sig'
+                    return ('nivel_sig', puntos)
 
         # Proyectiles del malware
         activos = []
@@ -1249,7 +1262,7 @@ def nivel2(stdscr):
                             p.x = float(ws(p.x))
                             p.morir()
                             animacion_muerte_lava(stdscr, p)
-                            return 'game_over'
+                            return ('game_over', puntos)
                     continue  # projectile consumed
                 activos.append(pr)
         proyectiles[:] = activos
@@ -1293,7 +1306,7 @@ def nivel2(stdscr):
                             partes += explosion(ws(malware['wx']) + 4 + dx,
                                                 malware['wy'] + random.choice([-1, 0, 1]),
                                                 color=random.choice([1, 4, 6, 7]))
-                        return 'nivel_sig'
+                        return ('nivel_sig', puntos)
                     hit = True
             # Colision con plataforma
             if not hit:
@@ -1404,7 +1417,7 @@ def nivel2(stdscr):
         elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
-            return 'quit'
+            return ('quit', puntos)
 
         # Fisica
         prev_y = p.y; p.vy += GRAV_N2; p.y += p.vy
@@ -1425,7 +1438,7 @@ def nivel2(stdscr):
                 p.x = float(ws(p.x))
                 p.morir()
                 animacion_muerte_lava(stdscr, p)
-                return 'game_over'
+                return ('game_over', puntos)
             p.x = cam_x + 3.0
             p.y, p.vy, p.vx, p.suelo = 18.0, 0.0, 0.0, True
             partes += explosion(ws(p.x), ALTO, color=7)
@@ -1669,8 +1682,11 @@ def nivel3(stdscr):
                 if 0 <= sex < ANCHO:
                     SPR.draw_sprite(stdscr._screen, 'ENEMY_ZOMBIE', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
             elif t == '\xa7':
+                dist = abs(e['wx'] - p.x)
+                # Velocidad base; sprint cuando está cerca
+                vel_chase = 1.1 if dist < 8 else 0.7
                 if tick % 3 == 0:
-                    e['wx'] += 0.7 if e['wx'] < p.x else -0.7
+                    e['wx'] += vel_chase if e['wx'] < p.x else -vel_chase
                 sex = ws(e['wx'])
                 if 0 <= sex < ANCHO - 1:
                     SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
@@ -1687,7 +1703,7 @@ def nivel3(stdscr):
                     msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
                     if p.vidas <= 0:
                         p.x = float(ws(p.x)); p.morir()
-                        animacion_muerte(stdscr, p, SUELO); return 'game_over'
+                        animacion_muerte(stdscr, p, SUELO); return ('game_over', puntos)
                     continue
                 elif p.recarga > 0:
                     e['vivo'] = False
@@ -1699,7 +1715,7 @@ def nivel3(stdscr):
                     msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
                     if p.vidas <= 0:
                         p.x = float(ws(p.x)); p.morir()
-                        animacion_muerte(stdscr, p, SUELO); return 'game_over'
+                        animacion_muerte(stdscr, p, SUELO); return ('game_over', puntos)
             vivos.append(e)
         enemigos[:] = vivos
 
@@ -1745,7 +1761,7 @@ def nivel3(stdscr):
                     pt.update()
                     pt.draw(stdscr)
                 stdscr.refresh(); time.sleep(0.05)
-            return 'nivel_sig'
+            return ('nivel_sig', puntos)
 
         balas_vivas = []
         for b in balas:
@@ -1877,7 +1893,7 @@ def nivel3(stdscr):
         elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
-            return 'quit'
+            return ('quit', puntos)
 
         prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
         if not p.suelo:
@@ -1921,7 +1937,7 @@ def nivel4(stdscr):
     def ws(wx): return int(wx - cam_x)
 
     plats = [
-        (5, 11, 18), (20, 26, 14), (38, 44, 10), (56, 62, 7),
+        (0, 22, 18), (20, 26, 14), (38, 44, 10), (56, 62, 7),
         (74, 80, 14), (92, 98, 18), (110, 116, 11), (128, 134, 7),
         (146, 152, 14), (164, 170, 18), (182, 188, 11), (200, 206, 7),
         (218, 224, 14), (236, 242, 10), (254, 260, 7), (272, 278, 14),
@@ -2006,8 +2022,14 @@ def nivel4(stdscr):
                 continue
             t = e['tipo']
             if t == '\xa7':
-                if tick % 2 == 0:
-                    e['wx'] += 0.7 if e['wx'] < p.x else -0.7
+                e['dash_t'] = e.get('dash_t', 0) - 1
+                e['dash_cd'] = e.get('dash_cd', 90) - 1
+                if e['dash_cd'] <= 0:
+                    e['dash_t'] = 12
+                    e['dash_cd'] = random.randint(80, 110)
+                vel = 2.2 if e.get('dash_t', 0) > 0 else (0.8 if tick % 2 == 0 else 0)
+                if vel > 0:
+                    e['wx'] += vel if e['wx'] < p.x else -vel
                 sex = ws(e['wx'])
                 if 0 <= sex < ANCHO - 1:
                     SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
@@ -2026,7 +2048,7 @@ def nivel4(stdscr):
                     p.vidas -= 1; p.inv = 90
                     if p.vidas <= 0:
                         p.x = float(ws(p.x)); p.morir()
-                        animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                        animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
                     msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
             vivos.append(e)
         enemigos[:] = vivos
@@ -2048,7 +2070,7 @@ def nivel4(stdscr):
                 p.vidas -= 1; p.inv = 80; e['vivo'] = False
                 if p.vidas <= 0:
                     p.x = float(ws(p.x)); p.morir()
-                    animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                    animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
                 msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
         enemigos[:] = [e for e in enemigos if e.get('vivo', True)]
 
@@ -2094,7 +2116,7 @@ def nivel4(stdscr):
                         p.vidas -= 1; p.inv = 80
                         if p.vidas <= 0:
                             p.x = float(ws(p.x)); p.morir()
-                            animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                            animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
                         msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
                     continue
                 activos.append(pr)
@@ -2111,7 +2133,7 @@ def nivel4(stdscr):
                     pt.update()
                     pt.draw(stdscr)
                 stdscr.refresh(); time.sleep(0.05)
-            return 'nivel_sig'
+            return ('nivel_sig', puntos)
 
         balas_vivas = []
         for b in balas:
@@ -2236,7 +2258,7 @@ def nivel4(stdscr):
         elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
-            return 'quit'
+            return ('quit', puntos)
 
         prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
         if not p.suelo:
@@ -2249,7 +2271,7 @@ def nivel4(stdscr):
             p.vidas -= 1
             if p.vidas <= 0:
                 p.x = float(ws(p.x)); p.morir()
-                animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
             p.x = cam_x + 3.0; p.y, p.vy, p.vx, p.suelo = 18.0, 0.0, 0.0, True
             partes += explosion(ws(p.x), ALTO, color=7)
             msg = '\xa1CA\xcfSTE AL ABISMO! {}♥'.format(p.vidas); msg_t = 50
@@ -2283,7 +2305,7 @@ def nivel5(stdscr):
     def ws(wx): return int(wx - cam_x)
 
     plats = [
-        (5, 10, 18), (18, 23, 14), (34, 39, 10), (52, 57, 7),
+        (0, 22, 18), (18, 23, 14), (34, 39, 10), (52, 57, 7),
         (68, 73, 14), (84, 89, 18), (100, 105, 11), (116, 121, 7),
         (132, 137, 14), (148, 153, 10), (164, 169, 7), (180, 185, 14),
         (196, 201, 18), (212, 217, 11), (228, 233, 7), (244, 249, 14),
@@ -2367,6 +2389,7 @@ def nivel5(stdscr):
                     partes += explosion(ws(e['wx']), e['wy'], color=4)
                     puntos += 20; msg = '\xa1PUNETAZO! +20'; msg_t = 40
 
+        nuevos_proyectiles = []
         vivos = []
         for e in enemigos:
             if not e.get('vivo', True):
@@ -2375,6 +2398,20 @@ def nivel5(stdscr):
             if t == '\xa7':
                 if tick % 2 == 0:
                     e['wx'] += 0.8 if e['wx'] < p.x else -0.8
+                # Disparo hacia el jugador cada ~80 ticks
+                e['shoot_cd'] = e.get('shoot_cd', random.randint(40, 80)) - 1
+                if e['shoot_cd'] <= 0 and abs(e['wx'] - p.x) < 20:
+                    dx = 1.0 if p.x > e['wx'] else -1.0
+                    nuevos_proyectiles.append({
+                        'tipo': '!',
+                        'wx': e['wx'] + dx,
+                        'wy': e['wy'],
+                        'vx': dx * 1.5,
+                        'vy': 0.0,
+                        'vivo': True,
+                        'timer': 0
+                    })
+                    e['shoot_cd'] = random.randint(60, 100)
                 sex = ws(e['wx'])
                 if 0 <= sex < ANCHO - 1:
                     SPR.draw_sprite(stdscr._screen, 'ENEMY_CHASER', tick % 2, sex * CELL_W, (int(e['wy']) - 1) * CELL_H)
@@ -2413,10 +2450,11 @@ def nivel5(stdscr):
                     p.vidas -= 1; p.inv = 90
                     if p.vidas <= 0:
                         p.x = float(ws(p.x)); p.morir()
-                        animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                        animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
                     msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
             vivos.append(e)
         enemigos[:] = vivos
+        enemigos.extend(nuevos_proyectiles)
 
         # ! random spawn
         if tick % 50 == 0:
@@ -2435,7 +2473,7 @@ def nivel5(stdscr):
                 p.vidas -= 1; p.inv = 80; e['vivo'] = False
                 if p.vidas <= 0:
                     p.x = float(ws(p.x)); p.morir()
-                    animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                    animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
                 msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
         enemigos[:] = [e for e in enemigos if e.get('vivo', True)]
 
@@ -2483,7 +2521,7 @@ def nivel5(stdscr):
                         p.vidas -= 1; p.inv = 80
                         if p.vidas <= 0:
                             p.x = float(ws(p.x)); p.morir()
-                            animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                            animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
                         msg = '\xa1DA\xd1O! {}♥'.format(p.vidas); msg_t = 40
                     continue
                 activos.append(pr)
@@ -2501,7 +2539,7 @@ def nivel5(stdscr):
                     pt.update()
                     pt.draw(stdscr)
                 stdscr.refresh(); time.sleep(0.05)
-            return 'victoria'
+            return ('victoria', puntos)
 
         balas_vivas = []
         for b in balas:
@@ -2632,7 +2670,7 @@ def nivel5(stdscr):
         elif key == ord('f') and p.fight_t == 0:
             p.fight_t = 15
         elif key == ord('q'):
-            return 'quit'
+            return ('quit', puntos)
 
         prev_y = p.y; p.vy += GRAVEDAD; p.y += p.vy
         if not p.suelo:
@@ -2645,7 +2683,7 @@ def nivel5(stdscr):
             p.vidas -= 1
             if p.vidas <= 0:
                 p.x = float(ws(p.x)); p.morir()
-                animacion_muerte(stdscr, p, ALTO); return 'game_over'
+                animacion_muerte(stdscr, p, ALTO); return ('game_over', puntos)
             p.x = cam_x + 3.0; p.y, p.vy, p.vx, p.suelo = 18.0, 0.0, 0.0, True
             partes += explosion(ws(p.x), ALTO, color=7)
             msg = '\xa1CA\xcfSTE AL ABISMO! {}♥'.format(p.vidas); msg_t = 50
@@ -2669,7 +2707,7 @@ def nivel5(stdscr):
 # ─────────────────────────────────────────────────
 #  PANTALLA GAME OVER ANIMADA
 # ─────────────────────────────────────────────────
-def pantalla_game_over(stdscr):
+def pantalla_game_over(stdscr, puntos=0):
     frames = 0
     stdscr.nodelay(True)
     lineas = [
@@ -2679,6 +2717,7 @@ def pantalla_game_over(stdscr):
         "  \u2551  \xa7MALWARE\xa7 ha ganado.     \u2551  ",
         "  \u2551  La terminal permanece    \u2551  ",
         "  \u2551  CORRUPTA para siempre.   \u2551  ",
+        "  \u2551  Puntos: {:>6d}             \u2551  ".format(puntos),
         "  \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d  ",
     ]
     while frames < 80:
@@ -2704,7 +2743,7 @@ def pantalla_game_over(stdscr):
 # ─────────────────────────────────────────────────
 #  PANTALLA DE VICTORIA
 # ─────────────────────────────────────────────────
-def pantalla_victoria(stdscr):
+def pantalla_victoria(stdscr, puntos=0):
     frames = 0
     stdscr.nodelay(True)
     lineas = [
@@ -2714,6 +2753,7 @@ def pantalla_victoria(stdscr):
         "  \u2551  \xa1El Gran Cursor recuperado! \u2551  ",
         "  \u2551  La terminal ha sido         \u2551  ",
         "  \u2551  RESTAURADA.  > _            \u2551  ",
+        "  \u2551  Puntos: {:>6d}             \u2551  ".format(puntos),
         "  \u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d  ",
     ]
     colores = [3, 4, 2, 5, 3, 4, 2]
@@ -2775,6 +2815,7 @@ def main(stdscr):
     ]
 
     resultado = 'nivel_sig'
+    puntos_totales = 0
     for num, fn, trans_num, trans_titulo in niveles:
         if num < start_nivel:
             continue
@@ -2784,16 +2825,17 @@ def main(stdscr):
             if resultado != 'nivel_sig':
                 break
             pantalla_transicion(stdscr, trans_num, trans_titulo)
-        resultado = fn(stdscr)
+        resultado, pts = fn(stdscr)
+        puntos_totales += pts
         if resultado != 'nivel_sig':
             break
 
     musica.detener()
 
     if resultado == 'victoria':
-        pantalla_victoria(stdscr)
+        pantalla_victoria(stdscr, puntos_totales)
     elif resultado == 'game_over':
-        pantalla_game_over(stdscr)
+        pantalla_game_over(stdscr, puntos_totales)
 
 if __name__ == '__main__':
     import pygame_engine
